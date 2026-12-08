@@ -64,6 +64,7 @@ NS.events.ADDON_LOADED = function(name)
   db.debug = false          -- debug echo is per session: always off at login, /cl debug on to enable
   db.muted = db.muted or {}
   db.nicks = db.nicks or {}
+  db.nickClasses = db.nickClasses or {}   -- name -> class token whose colour their nickname is drawn in
   NS.LoadPeers(db.peers)
   if db.clubId and not db.club then db.club = tostring(db.clubId) end   -- saved by versions before club names
   if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then

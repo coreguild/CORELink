@@ -125,6 +125,7 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | hidden channel, as text | `CL4~id~tag~author~class~flags~nick~text` | an addon user's own guild line (`flags` = `O<rank>` for officers) |
 | guild | `PRESENT~version` | I run the addon (elects the courier); every two minutes and at login. A version higher than the reader's own produces the update notice |
 | guild | `NICK~name`, `NREQ` | nickname, request for nicknames |
+| guild | `NCLASS~CLASS` | the class whose colour the sender's nickname is drawn in; sent right after `NICK` when there is one. `NICK` clears it. 0.2.2 ignores it |
 | guild | `LINE~<CL4 packet>` | a carried line fanned out to guildmates |
 | guild | `ECHO~id` | this client is echoing that line |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |

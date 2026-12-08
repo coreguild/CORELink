@@ -535,9 +535,37 @@ check("a send with no refusal reads ok in the report", report():find("lastSend o
 H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~Bobby", "GUILD", "Bob-Beta")
 local _, newMsg = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "yo", "Bob-Beta")
 check("nickname + officer rank prefix in guild chat filter", type(newMsg) == "string" and newMsg:find("(Officer Bobby) yo", 1, true) ~= nil, newMsg)
+-- a nickname in the class colour its owner chose: NCLASS follows NICK (frozen), drawn by the guild chat filter
+do
+  local officerCode = "|cff" .. (CORELinkDB.officerColorHex or "40db27")
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~MAGE", "GUILD", "Bob-Beta")
+  local _, coloured = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "yo", "Bob-Beta")
+  check("nickname class colour: an officer's nickname is drawn in the class colour and the officer colour resumes after it", type(coloured) == "string" and coloured:find("(Officer |cff40c7ebBobby|r" .. officerCode .. ") yo", 1, true) ~= nil, coloured)
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~Dee", "GUILD", "Dora-Beta")
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~PRIEST", "GUILD", "Dora-Beta")
+  local _, member = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "hi", "Dora-Beta")
+  check("nickname class colour: a member's nickname is drawn in the class colour, the line keeps the guild colour", member == "(|cffffffffDee|r) hi", member)
+  CORELinkDB.classColor = false
+  local _, plain = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "yo", "Bob-Beta")
+  check("nickname class colour: /cl classcolor off draws the nickname uncoloured", type(plain) == "string" and plain:find("(Officer Bobby) yo", 1, true) ~= nil, plain)
+  CORELinkDB.classColor = nil
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~ma|cffge", "GUILD", "Dora-Beta")
+  check("nickname class colour: an NCLASS that is not a class token clears the colour", CORELinkDB.nickClasses["Dora"] == nil, CORELinkDB.nickClasses["Dora"])
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~ROGUE", "GUILD", "Dora-Beta")
+  local _, unknown = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "hi", "Dora-Beta")
+  check("nickname class colour: a class this client has no colour for draws the nickname uncoloured", unknown == "(Dee) hi", unknown)
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~", "GUILD", "Dora-Beta")
+  check("nickname class colour: a NICK clears the colour (a client with one sends NCLASS after it)", CORELinkDB.nickClasses["Dora"] == nil and CORELinkDB.nickClasses["Bob"] == "MAGE")
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~Robert", "GUILD", "Bob-Beta")
+  local _, renamed = filters.CHAT_MSG_GUILD(nil, "CHAT_MSG_GUILD", "yo", "Bob-Beta")
+  check("nickname class colour: a nickname changed by a client that sends no NCLASS (0.2.2) is not drawn in the old colour", type(renamed) == "string" and renamed:find("(Officer Robert) yo", 1, true) ~= nil, renamed)
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~Bobby", "GUILD", "Bob-Beta")
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~MAGE", "GUILD", "Bob-Beta")
+end
 -- nicknames of members who left are forgotten on a complete roster read, and only then (#26 item 5)
 do
   H(nil, "CHAT_MSG_ADDON", "CORELink", "NICK~Lefty", "GUILD", "Gone-Beta")      -- not on the roster: left the guild
+  H(nil, "CHAT_MSG_ADDON", "CORELink", "NCLASS~WARRIOR", "GUILD", "Gone-Beta")
   CORELinkDB.nicks["Shock"] = "Shocks"                                          -- ours, saved under the short name
   local realNum, realInfo, realUnitName, realGetTime = GetNumGuildMembers, GetGuildRosterInfo, UnitName, GetTime
   UnitName = function() return "Shock" end
@@ -559,6 +587,7 @@ do
   NS.RefreshRoster()
   check("a member still missing from a complete roster read ten minutes later has their nickname forgotten", CORELinkDB.nicks["Gone"] == nil, CORELinkDB.nicks["Gone"])
   check("guildmates' nicknames and our own under the short name are kept", CORELinkDB.nicks["Bob"] == "Bobby" and CORELinkDB.nicks["Shock"] == "Shocks", tostring(CORELinkDB.nicks["Shock"]))
+  check("a forgotten nickname's class colour goes with it; a kept one's stays", CORELinkDB.nickClasses["Gone"] == nil and CORELinkDB.nickClasses["Bob"] == "MAGE", tostring(CORELinkDB.nickClasses["Gone"]))
   GetTime = realGetTime; UnitName = realUnitName
   CORELinkDB.nicks["Shock"] = nil
 end
@@ -1376,6 +1405,35 @@ do
   slash("officercolor e8c63e"); check("commands: /cl officercolor RRGGBB sets the colour", CORELinkDB.officerColorHex == "e8c63e")
   slash("officercolor reset"); check("commands: /cl officercolor reset clears it and names the default", CORELinkDB.officerColorHex == nil and last():find("(#40db27)", 1, true) ~= nil, last())
   slash("officercolor"); check("commands: /cl officercolor without a picker explains the fallback", last():find("couldn't open the colour picker", 1, true) ~= nil, last())
+  do   -- /cl nickname <name> class <class>
+    local me = NS.MyName()
+    sentAddon = {}
+    slash("nickname Big Shock class Mage")
+    check("commands: /cl nickname <name> class <class> stores the nickname and the class token", CORELinkDB.nicks[me] == "Big Shock" and CORELinkDB.nickClasses[me] == "MAGE", tostring(CORELinkDB.nickClasses[me]))
+    check("commands: the class colour is sent to the guild after the nickname", #guildSends(0, "NICK~Big Shock") == 1 and #guildSends(0, "NCLASS~MAGE") == 1 and last():find("mage colours", 1, true) ~= nil, last())
+    slash("nickname class warrior")
+    check("commands: /cl nickname class <class> recolours the nickname it keeps", CORELinkDB.nicks[me] == "Big Shock" and CORELinkDB.nickClasses[me] == "WARRIOR")
+    slash("nickname")
+    check("commands: /cl nickname shows the nickname with its class", last():find("your nickname: Big Shock (warrior)", 1, true) ~= nil, last())
+    local clown = lines(function() slash("nickname The class clown") end)
+    check("commands: a word after 'class' that is no class leaves the whole text as the nickname, uncoloured, and says so", CORELinkDB.nicks[me] == "The class clown" and CORELinkDB.nickClasses[me] == nil and clown:find("'clown' is not a class, so it stays part of the nickname. Classes: mage, priest, warrior", 1, true) ~= nil, clown)
+    LOCALIZED_CLASS_NAMES_MALE = { PRIEST = "Priester" }
+    slash("nickname Shock class priester")
+    LOCALIZED_CLASS_NAMES_MALE = nil
+    check("commands: a class can be typed by its name in the game's language", CORELinkDB.nickClasses[me] == "PRIEST", tostring(CORELinkDB.nickClasses[me]))
+    sentAddon = {}
+    slash("nickname Classy Shock")
+    check("commands: a nickname set without a class has no colour and sends NICK alone", CORELinkDB.nicks[me] == "Classy Shock" and CORELinkDB.nickClasses[me] == nil and #guildSends(0, "NICK~Classy Shock") == 1 and #guildSends(0, "NCLASS") == 0)
+    slash("nickname Shock class mage"); slash("nickname clear")
+    check("commands: /cl nickname clear clears the colour too", CORELinkDB.nicks[me] == nil and CORELinkDB.nickClasses[me] == nil)
+    slash("nickname class mage")
+    check("commands: /cl nickname class <class> without a nickname asks for one first", CORELinkDB.nicks[me] == nil and CORELinkDB.nickClasses[me] == nil and last():find("set a nickname first", 1, true) ~= nil, last())
+    local realName = NS.me.name
+    NS.me.name = "Shortname"; CORELinkDB.nicks.Shortname, CORELinkDB.nickClasses.Shortname = "Shorty", "MAGE"
+    NS.LearnMyName("Shortname Fullname")
+    check("commands: our nickname's colour moves with it from the short name to the full name", CORELinkDB.nickClasses["Shortname Fullname"] == "MAGE" and CORELinkDB.nickClasses.Shortname == nil)
+    NS.me.name = realName; CORELinkDB.nicks["Shortname Fullname"], CORELinkDB.nickClasses["Shortname Fullname"] = nil, nil
+  end
   CORELinkDB.nicks[UnitName("player")] = "Shocky"; sentAddon = {}
   H(nil, "CHAT_MSG_ADDON", "CORELink", "NREQ", "GUILD", "Bob-Beta"); advance(8)
   check("commands: an NREQ from a guildmate makes us re-send our nickname", #guildSends(0, "NICK~Shocky") == 1)

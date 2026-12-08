@@ -131,18 +131,63 @@ commands.officer = function(arg)
   Print("officer highlighting: " .. OnOff(NS.db.officer))
 end
 
+-- "Big Bob class mage" -> "Big Bob", "mage". The last " class <word>" names the class; without one it is nil.
+-- "class mage" alone gives an empty name: keep the nickname, change its colour.
+local function SplitNickClass(arg)
+  local cut, from = (" " .. arg:lower()):match("^.*()%sclass%s+()%S")
+  if not cut then return arg, nil end
+  return arg:sub(1, math.max(cut - 2, 0)), arg:sub(from - 1)
+end
+
+-- A class as typed ("mage", "Death Knight", "DEATHKNIGHT", or its name in the game's language) -> its token.
+local function ClassToken(typed)
+  local function Key(s) return (s:lower():gsub("[%s%p]", "")) end
+  local want = Key(typed)
+  local male, female = LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {}
+  for token in pairs(RAID_CLASS_COLORS or {}) do
+    if want == Key(token) or want == Key(male[token] or token) or want == Key(female[token] or token) then
+      return token
+    end
+  end
+end
+
+local function ClassList()
+  local names = {}
+  for token in pairs(RAID_CLASS_COLORS or {}) do names[#names + 1] = token:lower() end
+  table.sort(names)
+  return table.concat(names, ", ")
+end
+
+-- A word after " class " that is no class leaves the whole text as the nickname ("The class clown"), as before
+-- the class keyword existed; the player is told, in case it was a typo.
+local function SetNick(db, me, arg)
+  local name, typedClass = SplitNickClass(arg)
+  local class = typedClass and ClassToken(typedClass)
+  if typedClass and not class then
+    Print("'" .. typedClass:gsub("|", "||") .. "' is not a class, so it stays part of the nickname. Classes: "
+      .. ClassList())
+    name = arg
+  end
+  if name == "" and not db.nicks[me] then Print("set a nickname first: /cl nickname <name> class <class>") return end
+  local n = NS.CleanNick(name ~= "" and name or db.nicks[me])
+  if n == "" then Print("that nickname isn't valid.") return end
+  db.nicks[me], db.nickClasses[me] = n, class
+  NS.BroadcastNick()
+  Print("nickname set to " .. n .. (class and (" in " .. class:lower() .. " colours") or "")
+    .. ". Your guild and linked guilds will see it" .. (class and " (the colour only in your guild)." or "."))
+  if Locked() then Print("(sharing is paused right now; it will sync after you leave the instance.)") end
+end
+
 commands.nickname = function(arg)
   local db, me = NS.db, NS.MyName()
   if arg == "" then
-    Print("your nickname: " .. (db.nicks[me] or "(none)") .. "  (usage: /cl nickname <name> | clear)")
+    local class = db.nicks[me] and db.nickClasses[me]
+    Print("your nickname: " .. (db.nicks[me] or "(none)") .. (class and (" (" .. class:lower() .. ")") or "")
+      .. "  (usage: /cl nickname <name> [class <class>] | clear)")
   elseif arg:lower() == "clear" then
-    db.nicks[me] = nil; NS.BroadcastNick(); Print("nickname cleared.")
+    db.nicks[me], db.nickClasses[me] = nil, nil; NS.BroadcastNick(); Print("nickname cleared.")
   else
-    local n = NS.CleanNick(arg)
-    if n == "" then Print("that nickname isn't valid.") return end
-    db.nicks[me] = n; NS.BroadcastNick()
-    Print("nickname set to " .. n .. ". Your guild and linked guilds will see it.")
-    if Locked() then Print("(sharing is paused right now; it will sync after you leave the instance.)") end
+    SetNick(db, me, arg)
   end
 end
 

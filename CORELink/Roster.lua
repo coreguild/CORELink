@@ -1,7 +1,7 @@
 -- CORELink/Roster.lua: our own guild's members and the guild addon channel.
 -- The roster (ranks, guids, our own full name), officer rank labels, nickname sharing, presence (who in the
 -- guild runs the addon, which elects the courier), and the dispatcher for packets on the guild addon channel
--- (NICK, NREQ, PRESENT here; LINE registers from Relay.lua). Guild addon messages cross realms. PRESENT carries
+-- (NICK, NCLASS, NREQ, PRESENT here; LINE registers from Relay.lua). Guild addon messages cross realms. PRESENT carries
 -- the sender's version, which is how a client learns that a newer release exists: addons cannot reach the web.
 -- Provides NS.RefreshRoster, NS.LearnMyNameFromRoster, NS.IsGuildmate, NS.OfficerRankName, NS.ClassOf,
 -- NS.SendGuildAddon, NS.BroadcastNick, NS.SendPresence, NS.IsAddonUser, NS.OnGuildAddon, NS.addonUsers,
@@ -46,6 +46,10 @@ local function PruneNicks()
       goneSince[name] = goneSince[name] or now
       if now - goneSince[name] >= PRUNE_AFTER then nicks[name], goneSince[name] = nil, nil end
     end
+  end
+  local classes = NS.db.nickClasses or {}
+  for name in pairs(classes) do
+    if not nicks[name] then classes[name] = nil end   -- a colour is only drawn on a nickname
   end
 end
 
@@ -109,8 +113,13 @@ function NS.SendGuildAddon(text)
 end
 local SendGuildAddon = NS.SendGuildAddon
 
+-- NICK is frozen (0.2.2 reads it), so the nickname's colour follows in its own packet, NCLASS, when there is one.
+-- A NICK clears the colour on receivers, so a nickname without a class needs no second packet.
 function NS.BroadcastNick()
-  SendGuildAddon("NICK" .. SEP .. (NS.db.nicks[MyName()] or ""))
+  local db, me = NS.db, MyName()
+  SendGuildAddon("NICK" .. SEP .. (db.nicks[me] or ""))
+  local class = db.nicks[me] and db.nickClasses[me]
+  if class then SendGuildAddon("NCLASS" .. SEP .. class) end
 end
 
 -- PRESENT~<version>: I run the addon. Sent at login and every two minutes; it is what elects the courier.
@@ -178,10 +187,19 @@ NS.guildPackets.PRESENT = function(rest, sender)
   Announce(rest, sender)
 end
 
--- NICK~<name>: a guildmate's nickname (empty clears it).
+-- NICK~<name>: a guildmate's nickname (empty clears it). It also clears the nickname's colour: a client with a
+-- colour sends NCLASS right after, one without (0.2.2) never will.
 NS.guildPackets.NICK = function(rest, sender)
   local n = NS.CleanNick(rest)
   NS.db.nicks[sender] = (n ~= "") and n or nil
+  NS.db.nickClasses[sender] = nil
+end
+
+-- NCLASS~<CLASS>: the class token whose colour a guildmate's nickname is drawn in. Anything but a token's
+-- capital letters clears it; an unknown token is kept and drawn uncoloured.
+NS.guildPackets.NCLASS = function(rest, sender)
+  local class = rest:match("^%u+$")
+  NS.db.nickClasses[sender] = (class and #class <= 20) and class or nil
 end
 
 -- NREQ: a guildmate asks everyone to re-send their nickname.
