@@ -26,10 +26,19 @@ local PEER_ONLINE_SECS, PEER_KEEP_SECS = NS.PEER_ONLINE_SECS, 7 * 86400
 local GONE_PING_SECS = 3600   -- how long a peer the game called "not playing" is still greeted now and then
 local NOT_PLAYING_SECS = 10   -- the game's "not playing" answer counts as ours this long after a whisper left
 
--- Saved peers from a previous session (ADDON_LOADED). Who logged off last session is not known now.
+-- Saved peers from a previous session (ADDON_LOADED). Who logged off last session is not known now. "seen" is
+-- GetTime(), which restarts with the computer: a time ahead of now is from before a restart and would keep the
+-- peer live for days, so it is set back to just past live (not whispered to, still greeted).
 function NS.LoadPeers(saved)
   if type(saved) ~= "table" then return end
-  for _, p in pairs(saved) do if type(p) == "table" then p.gone = nil end end
+  local now = GetTime()
+  for _, p in pairs(saved) do
+    if type(p) == "table" then
+      p.gone = nil
+      if type(p.seen) ~= "number" then p.seen = 0
+      elseif p.seen > now then p.seen = math.max(0.001, now - PEER_ONLINE_SECS - 1) end
+    end
+  end
   peers = saved
   NS.peers = saved
 end
@@ -154,14 +163,16 @@ local function Reroute(key, tag)
     other and ("sent on to " .. PeerName(other)) or "lost, no other live peer in <" .. tostring(tag) .. ">")
 end
 
--- The courier carries a guildmate's line: one whisper to the freshest live peer of every other guild.
+-- The courier carries a guildmate's line: one whisper to the freshest live peer of every other guild. A guildmate
+-- saved as another guild's peer (an old forged line on the channel taught it) is skipped: they refuse it.
 function NS.WhisperOut(id, tag, text)
   local db = NS.db
   if not db or db.whisper == false or not NS.WhisperAvailable() then return end
   local now, best = GetTime(), {}
   for key, p in pairs(peers) do
     local fresher = not best[p.tag] or p.seen > peers[best[p.tag]].seen
-    if p.tag ~= tag and Live(p, now) and fresher then best[p.tag] = key end
+    local ours = NS.IsGuildmate(Ambiguate(key, "none"))
+    if p.tag ~= tag and Live(p, now) and fresher and not ours then best[p.tag] = key end
   end
   for peerTag, key in pairs(best) do
     QueueWhisper(key, "WB" .. SEP .. text)
