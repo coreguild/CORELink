@@ -1247,6 +1247,24 @@ do
   check("whisper: the line is carried once to each other guild, to its freshest peer",
     #carried == 2 and targets["Zag Mathris"] and targets["Dee Vale"] and targets["Zag Mathris"]:match("^WB~CL4~%x+~MAIN~Dora~~~~over the water$") ~= nil, #carried)
   check("whisper: report counts the carried line per guild", report():find("sent=5", 1, true) ~= nil, report())
+  -- a guildmate saved as another guild's peer (a forged line taught it once) gets no carried line: they refuse it
+  CORELinkDB.peers["Bob"] = { tag = "Quatre", realm = "?", seen = GetTime() }
+  nSent = #sentAddon
+  H(nil, "CHAT_MSG_GUILD", "under the bridge", "Dora-Beta", nil, nil, nil, nil, nil, nil, nil, nil, nil, "guid-dora")
+  advance(3)
+  targets = {}
+  for _, w in ipairs(whisperSends(nSent, "WB~")) do targets[#targets + 1] = w.target end
+  table.sort(targets)
+  check("whisper: a guildmate saved as another guild's peer is not carried to",
+    table.concat(targets, ",") == "Dee Vale,Zag Mathris", table.concat(targets, ","))
+  CORELinkDB.peers["Bob"] = nil
+  -- a peer saved before the computer restarted has a "seen" ahead of GetTime(): not live, still greeted later
+  CORELinkDB.peers["Rebooted Rita"] = { tag = "Quatre", realm = "?", seen = GetTime() + 500000 }
+  NS.LoadPeers(CORELinkDB.peers)
+  local rita = CORELinkDB.peers["Rebooted Rita"]
+  check("whisper: a peer saved before a restart is not live after it, and kept", not NS.LivePeer(rita, GetTime()) and rita.seen > 0
+    and NS.LivePeer(CORELinkDB.peers["Zag Mathris"], GetTime()), rita.seen)
+  CORELinkDB.peers["Rebooted Rita"] = nil
   -- inbound: a carried line from a peer is shown once and fanned out to our guild once; never carried onward
   nSent = #sentAddon; n0 = #chatLines
   H(nil, "CHAT_MSG_ADDON", "CORELink", "WB~CL4~0000f003~Trois~Zag Mathris~MAGE~~Zaggy~from across", "WHISPER", "Zag Mathris")
@@ -1254,7 +1272,7 @@ do
   local fanned = guildSends(nSent, "LINE~")
   check("whisper: a carried line from a peer is shown once, fanned out once, and echoed for members without the addon",
     #chatLines >= n0 + 2 and chatLines[n0 + 1].text:find("[Trois] |Hplayer:Zag Mathris|h", 1, true) ~= nil and #fanned == 1 and #whisperSends(nSent, "WB~") == 0, (#chatLines - n0) .. " " .. #fanned)
-  check("whisper: report counts answers, carried, received and fanned lines", report():find("answered=2 sent=5 recv=7 fanned=4", 1, true) ~= nil, report())
+  check("whisper: report counts answers, carried, received and fanned lines", report():find("answered=2 sent=7 recv=7 fanned=4", 1, true) ~= nil, report())
   -- gossip: an unknown name in a directory gets a hello; the game's "not playing" reply is hidden
   nSent = #sentAddon
   H(nil, "CHAT_MSG_ADDON", "CORELink", "DIR~Rook Hale@CAMWOWUS2Realm1PvE@Deux@Deux", "WHISPER", "Zag Mathris"); advance(2)
