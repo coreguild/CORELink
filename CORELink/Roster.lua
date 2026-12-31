@@ -3,7 +3,7 @@
 -- guild runs the addon, which elects the courier), and the dispatcher for packets on the guild addon channel
 -- (NICK, NREQ, PRESENT here; LINE registers from Relay.lua). Guild addon messages cross realms. PRESENT carries
 -- the sender's version, which is how a client learns that a newer release exists: addons cannot reach the web.
--- Provides NS.RefreshRoster, NS.LearnMyNameFromRoster, NS.IsGuildmate, NS.OfficerRankName, NS.ClassOf,
+-- Provides NS.RefreshRoster, NS.LearnMyNameFromRoster, NS.IsGuildmate, NS.OfficerRankName, NS.IsOfficer, NS.ClassOf,
 -- NS.SendGuildAddon, NS.BroadcastNick, NS.SendPresence, NS.IsAddonUser, NS.OnGuildAddon, NS.addonUsers,
 -- NS.IsNewerVersion, NS.newest.
 local _, NS = ...
@@ -98,6 +98,17 @@ function NS.OfficerRankName(author)
   if rank == nil or rank > (db.officerRank or 1) then return nil end
   rankName = (type(rankName) == "string" and rankName ~= "") and rankName or "Officer"
   return (rankName:gsub("[~|]", "")):sub(1, 20)
+end
+
+-- At or above the officer cutoff by guild rank, whatever the display settings say. Someone who is not on
+-- the roster is not an officer.
+function NS.IsOfficer(name)
+  local rank = rankOf[name]
+  if IsMe(name) then
+    local _, _, mine = GetGuildInfo("player")
+    rank = mine
+  end
+  return type(rank) == "number" and rank <= ((NS.db and NS.db.officerRank) or 1)
 end
 
 ---------------------------------------------------------------- guild addon channel

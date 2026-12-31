@@ -46,6 +46,11 @@ as `NS.Name()` when called.
 | `Events.lua` | The event frame, saved variables, login, message dispatch, the housekeeping ticker, `StatusLine`. |
 | `Report.lua` | `/cl report`, `/cl guilds`, `/cl peers`. |
 | `Members.lua` | `/cl members`: the link channel's member list from the game, grouped by guild. |
+| `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
+| `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
+| `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
+| `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
+| `NewsAlerts.lua` | The window at login when something is unread, the chat line for news that arrives later, event reminders, the minimap button, `/corenews`. |
 | `Commands.lua` | Every other `/cl` command, one function each, the dispatcher, the help line built from the command table. |
 
 Limits, enforced by `tests/run.sh`: a file is at most 400 lines, a function at most 40, a line at most 120.
@@ -127,11 +132,44 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | guild | `NICK~name`, `NREQ` | nickname, request for nicknames |
 | guild | `LINE~<CL4 packet>` | a carried line fanned out to guildmates |
 | guild | `ECHO~id` | this client is echoing that line |
+| guild | `NEWSITEM~id~rev~part~parts~<piece>` | one piece of an announcement; the pieces joined are `author~by~at~mod~event~flags~title~body` |
+| guild | `NEWSHAVE~floor~ceil~id.rev.age,...` | the announcements the sender holds, newest first; `age` is `mod - at`; a long list is several messages, each covering the dates after `floor` and before `ceil` |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
 | whisper | `WB~<CL4 packet>` | a carried line |
 
 These formats cannot change while a release that reads them is still supported: see the next section.
+
+## Announcements (CORE News)
+
+An officer writes an announcement in the window (`NewsEdit.lua`). `News.lua` gives it an id, revision 1, the
+time, and the officer's name, stores it in `CORENewsDB` and hands it to `NewsSync.lua`, which cuts it into
+`NEWSITEM` pieces and sends them to the guild one a second. Guild addon messages need no keypress and reach
+every realm, so nothing here touches the link channel or other guilds.
+
+Every guildmate's client puts the pieces together and takes the announcement if it is well-formed, not from
+more than five minutes in the future, not older than 90 days, newer than the copy it holds (a higher `rev`; for the same `rev`, the later
+`mod`), and made by someone who is an officer on its own roster (`NS.IsOfficer`, a rank at or below the
+officer rank of the Guild Info line). An edit is the next `rev`; a deletion is a `rev` with the `D` flag and no
+text, kept as a marker so the deletion spreads. Each client keeps the 20 newest (markers included) and drops
+what is past 90 days at login and every ten minutes. A revision more than 100 past the copy a client holds is
+taken only from its author, so nobody else can post a number that later edits cannot top.
+
+Members who were offline catch up from guildmates. Every client sends `NEWSHAVE` 30 seconds after login and
+every ten minutes, unless a guildmate just sent the same list. A client that holds something the sender
+lacks sends it after a random 1 to 10 seconds, unless a guildmate began sending it during that wait. Once a
+client's first piece has left, it sends the rest whatever it hears. A client that lacks something the sender
+holds answers with its own list, once per copy, and is sent it the same way. The list carries `age` so that
+two copies with the same `rev` are told apart.
+
+A reader cannot verify the officer. Guild addon messages name their sender, but an announcement handed on names
+its officer only in its text, so a guildmate with a changed addon can hand on an announcement that claims an
+officer wrote it. Twenty such announcements dated now would also push every real one out of the 20 kept.
+Players outside the guild cannot, because the guild addon channel reaches only the guild. The log (`/cl report`) names who
+delivered each announcement taken.
+
+Read status (`read[id] = rev`), the reminders already given and the settings are in `CORENewsDB`, which is
+saved for the account, not per character, and keyed by guild name.
 
 ## Frozen formats
 
@@ -148,6 +186,9 @@ dropped) and those clients will never change. What they read and write is frozen
   start, to hide it and to keep its courier from carrying it back out;
 * the Guild Info line `CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]`;
 * the saved variables `CORELinkDB` as 0.2.2 wrote them.
+
+`NEWSITEM`, `NEWSHAVE` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
+with the first release that carries them.
 
 New data never goes inside an existing format. It travels in:
 

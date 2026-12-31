@@ -4,6 +4,7 @@
 ## Author: CORE
 ## Version: @project-version@
 ## SavedVariablesPerCharacter: CORELinkDB
+## SavedVariables: CORENewsDB
 # Load order matters: each file receives the shared private table and may use what earlier files put on it.
 Core.lua
 Channel.lua
@@ -19,4 +20,9 @@ Hooks.lua
 Events.lua
 Report.lua
 Members.lua
+News.lua
+NewsSync.lua
+NewsUI.lua
+NewsEdit.lua
+NewsAlerts.lua
 Commands.lua

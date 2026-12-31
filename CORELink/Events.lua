@@ -65,6 +65,7 @@ NS.events.ADDON_LOADED = function(name)
   db.muted = db.muted or {}
   db.nicks = db.nicks or {}
   NS.LoadPeers(db.peers)
+  NS.LoadNews()
   if db.clubId and not db.club then db.club = tostring(db.clubId) end   -- saved by versions before club names
   if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
     C_ChatInfo.RegisterAddonMessagePrefix(NS.PREFIX)
@@ -79,6 +80,7 @@ NS.events.PLAYER_LOGIN = function()
   if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster()
   elseif GuildRoster then GuildRoster() end
   C_Timer.After(5, LoginSync)
+  NS.NewsLogin()
   C_Timer.After(25, function()
     NS.SendPresence()
     if NS.db.nicks[NS.MyName()] then NS.BroadcastNick() end
