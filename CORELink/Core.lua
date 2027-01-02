@@ -157,10 +157,11 @@ function NS.LearnMyName(name)
   if not name or name == "" or NS.me.name == name then return end
   local old = NS.me.name or UnitName("player")
   NS.me.name = name
-  local nicks = NS.db and NS.db.nicks
+  local nicks, classes = NS.db and NS.db.nicks, NS.db and NS.db.nickClasses
   if nicks and old ~= name and nicks[old] and not nicks[name] then
-    nicks[name] = nicks[old]      -- re-key a nickname saved under the short name
+    nicks[name] = nicks[old]      -- re-key a nickname saved under the short name, and its colour
     nicks[old] = nil
+    if classes then classes[name], classes[old] = classes[old], nil end
   end
 end
 
@@ -221,6 +222,15 @@ end
 function NS.HexToRGB(hex)
   hex = (hex and hex:match("^%x%x%x%x%x%x$")) and hex or NS.DEFAULT_OFFICER_COLOR
   return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
+end
+
+-- A class token's colour as "rrggbb"; nil for an unknown class or when /cl classcolor is off.
+function NS.ClassHex(class)
+  if not class or class == "" or (NS.db and NS.db.classColor == false) then return nil end
+  local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+  if not cc then return nil end
+  return string.format("%02x%02x%02x", math.floor(cc.r * 255 + 0.5), math.floor(cc.g * 255 + 0.5),
+    math.floor(cc.b * 255 + 0.5))
 end
 
 function NS.CleanNick(str)

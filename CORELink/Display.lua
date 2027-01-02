@@ -54,12 +54,11 @@ function NS.GuildFrames()
   return frames
 end
 
-local function ClassColoured(name, class)
-  if NS.db.classColor == false or not class or class == "" then return name end
-  local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-  if not cc then return name end
-  return string.format("|cff%02x%02x%02x%s|r", math.floor(cc.r * 255 + 0.5), math.floor(cc.g * 255 + 0.5),
-    math.floor(cc.b * 255 + 0.5), name)
+-- resume: the colour code to reopen after the name, when the name sits inside a coloured line.
+local function ClassColoured(name, class, resume)
+  local hex = NS.ClassHex(class)
+  if not hex then return name end
+  return "|cff" .. hex .. name .. "|r" .. (resume or "")
 end
 
 -- "[TAG] [Author]: (Rank Nick) text" in guild colour, officer colour when the author is an officer.
@@ -82,7 +81,8 @@ function NS.Display(tag, author, class, msg, officerLabel, nick, textHasPrefix)
 end
 
 ---------------------------------------------------------------- guild chat filter
--- Recolour officers' messages in real guild chat (this client only), add nicknames, hide echoed copies.
+-- Recolour officers' messages in real guild chat (this client only), add nicknames in the colour of the class
+-- their owner chose (NCLASS), hide echoed copies.
 ChatFrame_AddMessageEventFilter("CHAT_MSG_GUILD", function(_, _, msg, author, ...)
   local db = NS.db
   if not db or issecret(msg) or issecret(author) or type(msg) ~= "string" or type(author) ~= "string" then
@@ -92,9 +92,11 @@ ChatFrame_AddMessageEventFilter("CHAT_MSG_GUILD", function(_, _, msg, author, ..
   if NS.IsEchoLine(msg, who) then NS.echoStats.hidden = NS.echoStats.hidden + 1 return true end
   local nick = (db.showNick ~= false) and db.nicks[who] or nil
   local rn = NS.OfficerRankName(who)
+  local officer = rn and ("|cff" .. (db.officerColorHex or NS.DEFAULT_OFFICER_COLOR))
+  if nick then nick = ClassColoured(nick, db.nickClasses and db.nickClasses[who], officer) end
   local tagText = RankNickPrefix(rn, nick)
   if rn then
-    return false, "|cff" .. (db.officerColorHex or NS.DEFAULT_OFFICER_COLOR) .. tagText .. msg .. "|r", author, ...
+    return false, officer .. tagText .. msg .. "|r", author, ...
   end
   if tagText ~= "" then return false, tagText .. msg, author, ... end
   return false

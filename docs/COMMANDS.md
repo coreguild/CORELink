@@ -20,6 +20,7 @@ Type `/cl` in WoW to see whether CORELink is on, whether it joined the chat chan
 | `/cl mute <tag>` | Hides messages from the linked guild with that tag on your client. |
 | `/cl unmute <tag>` | Shows messages from the linked guild with that tag again on your client. |
 | `/cl nickname <name>` | Sets the nickname shown to your guild and linked guilds. |
+| `/cl nickname <name> class <class>` | Sets the nickname and draws it in that class's colour, for example `/cl nickname Big Bob class mage`. Guildmates on this version see the colour; linked guilds see the nickname uncoloured. `/cl nickname class <class>` changes only the colour. Setting a nickname without `class` removes the colour. If the word after `class` is not a class, the whole text is the nickname. |
 | `/cl nickname clear` | Clears your nickname. |
 
 ## Change how chat looks on your client
@@ -27,7 +28,7 @@ Type `/cl` in WoW to see whether CORELink is on, whether it joined the chat chan
 | Command | What it does |
 |---|---|
 | `/cl nicknames on/off` | Shows or hides other people's nicknames. |
-| `/cl classcolor on/off` | Turns class colours for player names on or off. |
+| `/cl classcolor on/off` | Turns class colours for player names and nicknames on or off. |
 | `/cl officer on/off` | Turns highlighting for officers' messages on or off. |
 | `/cl officercolor [RRGGBB\|reset]` | Sets the colour for officers' messages or restores the default, `40db27`: the guild green a shade darker. Type `/cl officercolor` on its own to open the colour picker. |
 | `/cl window <n>` | Shows linked messages in the chat window you specify. Type `/cl window` on its own to show them in windows that already display guild chat. |
