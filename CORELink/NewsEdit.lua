@@ -1,5 +1,5 @@
--- CORELink/NewsEdit.lua: the officer's editor for an announcement: title, text, and an optional date and time.
--- The Post or Save button hands the four texts to NS.NewsSubmit, which is all the logic there is.
+-- CORELink/NewsEdit.lua: the officer's editor for an announcement: title, text, an optional date and time, and
+-- whether it is important. The Post or Save button hands those to NS.NewsSubmit, which is all the logic there is.
 -- Provides NS.NewsOpenEditor, NS.NewsSubmit.
 local _, NS = ...
 
@@ -7,11 +7,11 @@ local ui                    -- the widgets, built the first time the editor open
 local editing               -- id of the announcement being edited, nil for a new one
 
 -- Post a new announcement (id nil) or save an edit. Returns the id, or nil and what to fix.
-function NS.NewsSubmit(id, title, body, dateText, timeText)
+function NS.NewsSubmit(id, title, body, dateText, timeText, important)
   local when, why = NS.NewsParseWhen(dateText, timeText)
   if why then return nil, why end
-  if id then return NS.NewsEdit(id, title, body, when) end
-  return NS.NewsPost(title, body, when)
+  if id then return NS.NewsEdit(id, title, body, when, important) end
+  return NS.NewsPost(title, body, when, important)
 end
 
 local function Label(fr, text, x, y)
@@ -40,7 +40,7 @@ end
 local function BuildBody(fr)
   local panel = CreateFrame("Frame", nil, fr, "BackdropTemplate")
   panel:SetPoint("TOPLEFT", 14, -100)
-  panel:SetPoint("BOTTOMRIGHT", -14, 104)
+  panel:SetPoint("BOTTOMRIGHT", -14, 134)
   NS.NewsBackdrop(panel)
   local scroll = CreateFrame("ScrollFrame", "CORELinkNewsEditScroll", panel, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 8, -8)
@@ -60,7 +60,8 @@ local function BuildBody(fr)
 end
 
 local function Save()
-  local id, why = NS.NewsSubmit(editing, ui.title:GetText(), ui.body:GetText(), ui.date:GetText(), ui.time:GetText())
+  local id, why = NS.NewsSubmit(editing, ui.title:GetText(), ui.body:GetText(), ui.date:GetText(),
+    ui.time:GetText(), ui.important:GetChecked() == true)
   if not id then ui.error:SetText("|cffff4040" .. tostring(why) .. "|r") return end
   ui.frame:Hide()
   NS.ShowNews(id)
@@ -68,7 +69,7 @@ end
 
 local function BuildFrame()
   local fr = CreateFrame("Frame", "CORELinkNewsEditFrame", UIParent, "BackdropTemplate")
-  fr:SetSize(460, 420)
+  fr:SetSize(460, 450)
   fr:SetPoint("CENTER", 0, 20)
   fr:SetFrameStrata("DIALOG")
   NS.NewsBackdrop(fr)
@@ -106,12 +107,16 @@ local function Build()
   Label(fr, "Announcement", 16, -84)
   ui.body = BuildBody(fr)
   ui.count = fr:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  ui.count:SetPoint("BOTTOMRIGHT", -16, 88)
+  ui.count:SetPoint("BOTTOMRIGHT", -16, 118)
   Label(fr, "Event date and time, your local time (optional). Members get a reminder.", 16, -324)
   ui.date = Input(fr, 100, 20, -340, 10)
   ui.time = Input(fr, 60, 132, -340, 5)
   local hint = Label(fr, "2027-01-15   20:30", 204, -346)
   hint:SetTextColor(0.5, 0.5, 0.5)
+  ui.important = CreateFrame("CheckButton", nil, fr, "UICheckButtonTemplate")
+  ui.important:SetSize(24, 24)
+  ui.important:SetPoint("TOPLEFT", 14, -366)
+  Label(fr, "Important: members must confirm they have read it. You see who did.", 42, -372)
   ui.error = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   ui.error:SetPoint("BOTTOMLEFT", 16, 42)
   ui.error:SetWidth(430)
@@ -134,6 +139,7 @@ function NS.NewsOpenEditor(id)
   local upcoming = item and item.event and item.event > NS.NewsNow()
   ui.date:SetText(upcoming and NS.NewsWhen(item.event, "%Y-%m-%d") or "")
   ui.time:SetText(upcoming and NS.NewsWhen(item.event, "%H:%M") or "")
+  ui.important:SetChecked(item ~= nil and item.important == true)
   ui.error:SetText("")
   Count()
   ui.frame:Show()

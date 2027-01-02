@@ -51,11 +51,13 @@ Officers post announcements for their own guild. Everyone in the guild with CORE
 
 | Command | What it does |
 |---|---|
-| `/corenews` | Opens or closes the announcements window. Opening an announcement marks it read. `/cl news` does the same. |
-| `/corenews popup on/off` | Controls whether the window opens by itself at login when something is unread. This is on by default. |
-| `/corenews button on/off` | Shows or hides the minimap button. The button shows how many announcements are unread. |
+| `/corenews` | Opens or closes the announcements window. Opening an announcement marks it read. An important one also has an **I have read this** button. `/cl news` does the same. |
+| `/corenews popup on/off` | Controls whether the window opens by itself at login when something is unread or an important announcement is not confirmed. This is on by default. |
+| `/corenews button on/off` | Shows or hides the minimap button. The button shows how many announcements are unread or wait to be confirmed. |
 
 Officers (the guild master and every rank at or above the officer rank on the CORELink line) also see **New announcement**, **Edit** and **Delete** in the window. An announcement can carry an event date and time. Members see it at login on the day, and get a reminder 15 minutes before it starts. The 20 newest announcements are kept, for 90 days.
+
+An officer can tick **Important** in the editor. Members then have to click **I have read this**; until they do, the window opens at every login. Officers see in the window who confirmed, with their CORELink nickname if they set one, and who of the members seen with the addon has not. Members without CORELink cannot confirm and are not listed.
 
 ## Control Community mirroring
 

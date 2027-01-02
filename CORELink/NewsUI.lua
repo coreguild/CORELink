@@ -1,5 +1,6 @@
 -- CORELink/NewsUI.lua: the CORE News window: the announcements on the left, the chosen one on the right.
--- Opening an announcement marks it read. Officers also get New, Edit and Delete (the editor is NewsEdit.lua).
+-- Opening an announcement marks it read; an important one also has a button to confirm it, and shows officers
+-- who did (NewsAck.lua). Officers also get New, Edit and Delete (the editor is NewsEdit.lua).
 -- What is open and selected lives in NS.news, not on the frames, so the rest of the addon can read it.
 -- Provides NS.ShowNews, NS.ToggleNews, NS.NewsRefreshWindow, NS.NewsBackdrop.
 local _, NS = ...
@@ -94,7 +95,7 @@ local function BuildReader(fr)
   r.event:SetPoint("TOPLEFT", r.meta, "BOTTOMLEFT", 0, -6)
   r.scroll = CreateFrame("ScrollFrame", "CORELinkNewsScroll", fr, "UIPanelScrollFrameTemplate")
   r.scroll:SetPoint("TOPLEFT", 262, -112)
-  r.scroll:SetPoint("BOTTOMRIGHT", -34, 44)
+  r.scroll:SetPoint("BOTTOMRIGHT", -34, 72)
   r.child = CreateFrame("Frame", nil, r.scroll)
   r.child:SetSize(380, 10)
   r.scroll:SetScrollChild(r.child)
@@ -132,6 +133,10 @@ local function BuildButtons(fr)
   b.new:SetPoint("RIGHT", b.edit, "LEFT", -6, 0)
   b.count = Text(fr, "GameFontDisableSmall", 130)
   b.count:SetPoint("LEFT", b.allRead, "RIGHT", 8, 0)
+  b.ack = PanelButton(fr, "I have read this", 150, function() NS.NewsAcknowledge(news.selected) end)
+  b.ack:SetPoint("BOTTOMLEFT", 262, 42)
+  b.acked = Text(fr, "GameFontDisableSmall", 300)
+  b.acked:SetPoint("BOTTOMLEFT", 264, 48)
   return b
 end
 
@@ -149,9 +154,10 @@ local function DrawList(list)
     row.id = item and item.id or nil
     row.button:SetShown(item ~= nil)
     if item then
-      local unread = NS.NewsIsUnread(item)
-      local colour = (unread or item.id == news.selected) and "|cffffffff" or "|cffb0b0b0"
-      row.title:SetText((unread and "|cffffd100* |r" or "  ") .. colour .. item.title .. "|r")
+      local unread, wanted = NS.NewsIsUnread(item), NS.NewsNeedsAck(item)
+      local colour = (unread or wanted or item.id == news.selected) and "|cffffffff" or "|cffb0b0b0"
+      local mark = wanted and "|cffff4040! |r" or (unread and "|cffffd100* |r" or "  ")
+      row.title:SetText(mark .. colour .. item.title .. "|r")
       row.when:SetText(NS.NewsWhen(item.at, "%d %b"))
       if item.id == news.selected then row.button:LockHighlight() else row.button:UnlockHighlight() end
     end
@@ -169,17 +175,19 @@ end
 
 local function DrawReader(item, total)
   local r = ui.reader
-  r.empty:SetText(item and "" or (total == 0 and "No announcements yet." or "Choose an announcement on the left."))
+  local none = total == 0 and "No announcements yet." or "Choose an announcement on the left."
+  r.empty:SetText(item and "" or none)
   r.title:SetText(item and item.title or "")
   r.event:SetText(item and item.event
     and ("Event: " .. NS.NewsWhen(item.event) .. "  |cffb0b0b0(" .. Until(item.event) .. ")|r") or "")
   local meta = ""
   if item then
-    meta = "Posted by " .. item.author .. ", " .. NS.NewsWhen(item.at)
+    meta = (item.important and "|cffff4040Important.|r " or "") .. "Posted by " .. item.author .. ", "
+      .. NS.NewsWhen(item.at)
     if item.rev > 1 then meta = meta .. ". Edited by " .. item.by .. ", " .. NS.NewsWhen(item.mod) end
   end
   r.meta:SetText(meta)
-  r.body:SetText(item and item.body or "")
+  r.body:SetText(item and (item.body .. NS.NewsAckText(item)) or "")
   r.child:SetHeight((r.body:GetStringHeight() or 0) + 10)
 end
 
@@ -189,6 +197,9 @@ local function DrawButtons(item, total)
   b.edit:SetShown(officer and item ~= nil)
   b.delete:SetShown(officer and item ~= nil)
   b.delete:SetText(item and confirm == item.id and "Really delete?" or "Delete")
+  local wanted = item ~= nil and NS.NewsNeedsAck(item)
+  b.ack:SetShown(wanted)
+  b.acked:SetText(item and item.important and not wanted and "You confirmed that you read this." or "")
   local unread = NS.NewsUnread()
   b.allRead:SetShown(unread > 0)
   b.count:SetText(unread > 0 and (unread .. " unread of " .. total) or (total .. " announcements"))
@@ -205,14 +216,14 @@ function NS.NewsRefreshWindow()
 end
 
 ---------------------------------------------------------------- opening
--- id: the announcement to open; without one, the newest unread, or the newest.
+-- id: the announcement to open; without one, the newest that waits to be confirmed or read, or the newest.
 function NS.ShowNews(id)
   if not NS.NewsStore() then NS.Print("CORE News shows your guild's announcements; you are not in a guild.") return end
   if not ui then Build() end
   local list = NS.NewsList()
   if not id then
     for _, item in ipairs(list) do
-      if NS.NewsIsUnread(item) then id = item.id break end
+      if NS.NewsIsUnread(item) or NS.NewsNeedsAck(item) then id = item.id break end
     end
   end
   id = id or (list[1] and list[1].id)

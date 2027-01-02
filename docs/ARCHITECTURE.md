@@ -48,6 +48,7 @@ as `NS.Name()` when called.
 | `Members.lua` | `/cl members`: the link channel's member list from the game, grouped by guild. |
 | `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
 | `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
+| `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK` and `NEWSACKQ` packets, and the names an officer's client keeps of who confirmed. |
 | `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
 | `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
 | `NewsAlerts.lua` | The window at login when something is unread, the chat line for news that arrives later, event reminders, the minimap button, `/corenews`. |
@@ -134,6 +135,8 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | guild | `ECHO~id` | this client is echoing that line |
 | guild | `NEWSITEM~id~rev~part~parts~<piece>` | one piece of an announcement; the pieces joined are `author~by~at~mod~event~flags~title~body` |
 | guild | `NEWSHAVE~floor~ceil~id.rev.age,...` | the announcements the sender holds, newest first; `age` is `mod - at`; a long list is several messages, each covering the dates after `floor` and before `ceil` |
+| guild | `NEWSACK~id.rev.age,...` | the sender confirmed these copies of important announcements (`age` as in `NEWSHAVE`) |
+| guild | `NEWSACKQ` | an officer asks every client to send its `NEWSACK` again |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
 | whisper | `WB~<CL4 packet>` | a carried line |
@@ -191,7 +194,25 @@ dropped) and those clients will never change. What they read and write is frozen
 * the Guild Info line `CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]`;
 * the saved variables `CORELinkDB` as 0.2.2 wrote them.
 
-`NEWSITEM`, `NEWSHAVE` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
+### Important announcements
+
+An officer can mark an announcement important (the `I` flag in the `NEWSITEM` flags field). Each account
+then has to confirm it with the button in the window: reading is not enough, the window opens at every login
+until it is done, and an edit asks again. `store.acked[id]` holds the copy the account confirmed, as
+`rev.age`: two officers' edits can carry the same `rev`, and a confirmation is of one text. Confirming also
+marks it read, and is sent even with the addon switched off.
+
+A client sends `NEWSACK` when its player confirms, 40 seconds after every login, and 2 to 30 seconds after
+an officer's `NEWSACKQ`, which an officer's client sends at login when it holds an important announcement,
+and ten seconds after one reaches it later.
+Only a client whose player is an officer keeps the names (`store.acks[id]`, at most 1000 per announcement,
+dropped with the announcement). The name is the sender the game reports, so nobody confirms for someone
+else. The officer's window lists who confirmed the current revision, and who of the guildmates seen with
+the addon this session has not. Members without the addon cannot confirm and cannot be listed. An officer
+learns of a confirmation only while online at the same time as the member, at the moment or at either
+one's next login.
+
+`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKQ` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
 with the first release that carries them.
 
 New data never goes inside an existing format. It travels in:

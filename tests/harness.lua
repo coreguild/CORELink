@@ -1785,6 +1785,71 @@ else
   NS.NewsSendHave(false); advance(25)
   check("news: a guildmate who sent all of our lists is sent nothing, and ours are skipped", #guildSends(amark, "NEWS") == 0, #guildSends(amark, "NEWS"))
 
+  -- important announcements: confirmed by the player, and officers see who did
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 3; advance(130)
+  local function acksSent(from) return table.concat(guildSends(from, "NEWSACK~"), " | ") end
+  local rules = item("1a1a0001", 1, "Bob", "New loot rules", "Read them.", { important = true })
+  check("news: important travels in the flags of the packet", NS.NewsPack(rules):find("~I~New loot rules~", 1, true) ~= nil and NS.NewsUnpack("1a1a0001", 1, NS.NewsPack(rules)).important == true and NS.NewsUnpack("aaaa0001", 1, NS.NewsPack(item("aaaa0001", 1, "Bob", "Plain", "x"))).important == nil)
+  deliver(rules, "Bob-Beta"); deliver(item("1a1a0002", 1, "Bob", "Ordinary", "x"), "Bob-Beta"); advance(10)
+  check("news: an important announcement waits to be confirmed, an ordinary one does not", NS.NewsNeedsAck(store().items["1a1a0001"]) == true and NS.NewsNeedsAck(store().items["1a1a0002"]) == false and NS.NewsPending() == 2)
+  NS.ShowNews(); NS.NewsMarkAllRead(); NS.ToggleNews()
+  check("news: reading it is not confirming it", NS.NewsUnread() == 0 and NS.NewsPending() == 1 and NS.NewsNeedsAck(store().items["1a1a0001"]) == true)
+  popups = NS.news.popups
+  NS.NewsLogin(); advance(70)
+  check("news: the window opens at login while an important announcement is not confirmed, on that announcement", NS.news.popups == popups + 1 and NS.news.open == true and NS.news.selected == "1a1a0001", tostring(NS.news.selected))
+  check("news: a member is not shown who confirmed", NS.NewsAckText(store().items["1a1a0001"]) == "")
+  NS.ToggleNews(); advance(60); amark = #sentAddon
+  check("news: confirming is refused for an ordinary announcement", NS.NewsAcknowledge("1a1a0002") == false and NS.NewsAcknowledge("ffff0000") == false)
+  local did = NS.NewsAcknowledge("1a1a0001"); advance(3)
+  check("news: the player confirms once, and the guild is told which revision", did == true and NS.NewsAcknowledge("1a1a0001") == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and NS.NewsPending() == 0, acksSent(amark))
+  popups = NS.news.popups
+  NS.NewsLogin(); amark = #sentAddon; advance(70)
+  check("news: once confirmed the window stays closed at login, and the login repeats what this account confirmed", NS.news.popups == popups and NS.news.open == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and #guildSends(amark, "NEWSACKQ") == 0, acksSent(amark))
+  advance(60); amark = #sentAddon
+  guildMsg("NEWSACKQ", "Dora-Beta"); advance(35)
+  check("news: a member asking who confirmed is not answered", #guildSends(amark, "NEWSACK") == 0)
+  guildMsg("NEWSACKQ", "Bob-Beta"); guildMsg("NEWSACKQ", "Tanner-Beta"); advance(35)
+  check("news: officers asking are answered once between them, within thirty seconds", acksSent(amark) == "NEWSACK~1a1a0001.1.1", acksSent(amark))
+  guildMsg("NEWSACK~1a1a0001.1.1", "Dora-Beta")
+  check("news: a member's client does not keep who confirmed", next(store().acks) == nil)
+  deliver(item("1a1a0001", 2, "Bob", "New loot rules", "Read them again.", { important = true }), "Bob-Beta"); advance(10)
+  check("news: an edit of an important announcement asks again", NS.NewsNeedsAck(store().items["1a1a0001"]) == true)
+  NS.ShowNews("1a1a0001"); NS.NewsAcknowledge("1a1a0001")
+  local again = item("1a1a0001", 2, "Bob", "New loot rules", "Another officer's edit, same number.", { important = true }); again.mod = again.mod + 50
+  deliver(again, "Tanner-Beta"); advance(10)
+  check("news: another edit with the same revision number is another text, and asks again", NS.NewsNeedsAck(store().items["1a1a0001"]) == true and NS.news.open == true)
+  NS.NewsAcknowledge("1a1a0001")
+  deliver(item("1a1a0001", 3, "Bob", "New loot rules", "Edited while the window shows it.", { important = true }), "Bob-Beta"); advance(10)
+  CORELinkDB.enabled = false; amark = #sentAddon
+  NS.NewsAcknowledge("1a1a0001"); advance(3)
+  check("news: confirming an edit that arrived in the open window also marks it read, and is sent even with the addon switched off", NS.NewsPending() == 0 and NS.NewsUnread() == 0 and acksSent(amark) == "NEWSACK~1a1a0001.3.3", acksSent(amark))
+  CORELinkDB.enabled = true; NS.ToggleNews(); advance(5)
+
+  myRank = 1
+  guildMsg("PRESENT~0.2.0-test", "Dora-Beta"); guildMsg("PRESENT~0.2.0-test", "Tanner-Beta")
+  guildMsg("NEWSACK~1a1a0001.2.52", "Dora-Beta")
+  check("news: a confirmation of another copy does not count for this one", #NS.NewsAckedBy(store().items["1a1a0001"]) == 0 and table.concat(NS.NewsNotAcked(store().items["1a1a0001"]), ","):find("Dora", 1, true) ~= nil)
+  guildMsg("NEWSACK~1a1a0001.3.3,1a1a0002.1.1,zzzz,ffff0009.1.1,1a1a0001.2", "Dora-Beta")
+  check("news: an officer's client keeps who confirmed, and nothing for an ordinary or unknown announcement", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == "Dora" and store().acks["1a1a0002"] == nil and store().acks.ffff0009 == nil)
+  guildMsg("NICK~Dee", "Dora-Beta")
+  local seen = NS.NewsAckText(store().items["1a1a0001"])
+  check("news: the officer is shown who confirmed, with their CORELink nickname, and who of those with the addon has not", seen:find("Confirmed by 1:|r Dora (Dee)", 1, true) ~= nil and seen:find("Not yet", 1, true) ~= nil and seen:find("Tanner", 1, true) ~= nil and seen:match("Not yet.*Dora") == nil, seen)
+  amark = #sentAddon
+  local vote = NS.NewsSubmit(nil, "Vote by Friday", "On the forum.", "", "", true); advance(8)
+  check("news: an officer posts an important announcement, confirmed by its author from the start", vote ~= nil and store().items[vote].important == true and NS.NewsNeedsAck(store().items[vote]) == false and table.concat(NS.NewsAckedBy(store().items[vote]), ",") == me and acksSent(amark) == "NEWSACK~" .. vote .. ".1.0" and guildSends(amark, "NEWSITEM~" .. vote)[1]:find("~I~Vote by Friday~", 1, true) ~= nil, acksSent(amark))
+  check("news: an edit in the editor can make it ordinary again", NS.NewsSubmit(vote, "Vote by Friday", "On the forum.", "", "", false) == vote and store().items[vote].important == nil)
+  advance(60); NS.NewsLogin(); amark = #sentAddon; advance(70)
+  check("news: an officer's client asks at login who confirmed", #guildSends(amark, "NEWSACKQ") == 1, #guildSends(amark, "NEWSACKQ"))
+  advance(60); amark = #sentAddon
+  deliver(item("1a1a0003", 1, "Bob", "Arrived after login", "x", { important = true }), "Bob-Beta"); deliver(item("1a1a0004", 1, "Bob", "And another", "x", { important = true }), "Bob-Beta"); advance(15)
+  check("news: an important announcement that reaches an officer later makes the client ask who confirmed, once", #guildSends(amark, "NEWSACKQ") == 1, #guildSends(amark, "NEWSACKQ"))
+  for i = 1, 1100 do guildMsg("NEWSACK~1a1a0001.3.3", "Filler" .. i .. "-Beta") end
+  local kept1 = 0 for _ in pairs(store().acks["1a1a0001"]) do kept1 = kept1 + 1 end
+  check("news: the names kept for one announcement are capped", kept1 == 1000, kept1)
+  deliver(item("1a1a0001", 4, "Bob", "", "", { deleted = true }), "Bob-Beta")
+  check("news: deleting the announcement forgets who confirmed it", store().acks["1a1a0001"] == nil and store().acked["1a1a0001"] == nil)
+  myRank = 3; NS.NewsMarkAllRead(); advance(120)
+
   -- a guildmate cannot make the bookkeeping grow without end
   for i = 1, 500 do guildMsg(string.format("NEWSITEM~%08x~1~1~2~half", i), "Dora-Beta"); guildMsg(string.format("NEWSHAVE~0~0~%08x.1.0", 70000 + i), "Dora-Beta") end
   local _, partialNow = NS.NewsSyncCounts()
