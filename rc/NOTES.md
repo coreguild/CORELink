@@ -1,53 +1,48 @@
-## [0.3.0-rc1](https://github.com/coreguild/CORELink/compare/v0.2.2...v0.3.0-rc1) (2026-11-22)
+CORE News: officers post guild announcements with /corenews; members see unread ones at login and on the minimap button. Announcements can be marked important (members confirm they read it, officers see who did) and can be sent to linked guilds, where that guild's officers approve or reject them first. The news= Guild Info field and /cl newsfrom mentioned below were dropped during development and are not in this release.
+
+## [0.4.0-rc1](https://github.com/coreguild/CORELink/compare/v0.3.0...v0.4.0-rc1) (2027-01-02)
 
 
 ### Features
 
-* **roster:** say once per session when a guildmate runs a newer release ([126ad2b](https://github.com/coreguild/CORELink/commit/126ad2b2225609c0a0a2d64b3f821d23478d9197))
-* **relay:** say once per session when a linked guild sends a newer protocol than this version reads ([5140050](https://github.com/coreguild/CORELink/commit/514005005d19cf1346b4e19bcaeb055f8c845c6f))
-* **members:** /cl members lists who is in the link channel, grouped by guild, also in the copy box ([fa34039](https://github.com/coreguild/CORELink/commit/fa340391f5907ca5796193fead6490c848f1a249))
-* **members:** the report log records the request and how many names came back ([f3b612c](https://github.com/coreguild/CORELink/commit/f3b612c7659734eb191b23a6f57e0ed4b7bf0efa))
-* **members:** one line per guild whether a peer is known by name or tag; gossip is not knowledge; fewer hellos ([b8501f2](https://github.com/coreguild/CORELink/commit/b8501f2bf9bea92fd702728f9e8e5696e45ff3f6))
-* **report:** /cl report and the /cl status line say "version <number>" in words ([8a7cdea](https://github.com/coreguild/CORELink/commit/8a7cdeadbd4ebafcaae73a3d310a795c617cfbe3))
+* **news:** CORE News, guild announcements with a window, catch-up for offline members and event reminders ([4d3c8ab](https://github.com/coreguild/CORELink/commit/4d3c8ab44e7ef3baa630527695e7e68a3c690901))
+* **news:** important announcements that members confirm, and officers see who did ([a27eb58](https://github.com/coreguild/CORELink/commit/a27eb5814dca7c6079d982f39815f742dd6b81da))
+* **news:** guildmates hand on who confirmed an important announcement ([a29a71c](https://github.com/coreguild/CORELink/commit/a29a71c12a656e3df2b3439011fd7d654a450df8))
+* **news:** announcements for linked guilds, shown by the guilds that list the sender under news= ([9d74b35](https://github.com/coreguild/CORELink/commit/9d74b35b74bc98df2e2592add07208fefbc3f5fb))
+* **news:** /cl newsfrom sets the guilds whose announcements a guild shows ([795d638](https://github.com/coreguild/CORELink/commit/795d638debe916f1fada4ccbfb1b19a1a4d55afe))
+* **news:** every linked guild shows a linked announcement; whispers carry a keyed check value ([21c1ed0](https://github.com/coreguild/CORELink/commit/21c1ed0a7af3ca5a5579ae13c4c1a70d6b1ff174))
+* **news:** another guild's announcement waits for approval by one of our officers ([05e310f](https://github.com/coreguild/CORELink/commit/05e310f39bd8f420c7231e0a6385cdcc6c55680b))
+* **news:** officers see which character delivered another guild's announcement ([a6b9b8d](https://github.com/coreguild/CORELink/commit/a6b9b8d64f5f68b0877a6248dc686cd8ed344603))
+* **news:** officers can reject another guild's announcement for their guild ([d7bd3b8](https://github.com/coreguild/CORELink/commit/d7bd3b83a3cbb9aebf636d3e73121aae9130d142))
 
 
 ### Bug Fixes
 
-* **roster:** the update notice names the guildmate instead of claiming a release, once per version ([28591f7](https://github.com/coreguild/CORELink/commit/28591f786752d1a6385c6e3fda831249ebb8302e))
-* **ci:** the game-version check fails when the TOC does not list the live interface ([4c5b3aa](https://github.com/coreguild/CORELink/commit/4c5b3aa2497bbabcc04d4826687d36b04e39af46))
-* **commands:** plain /cl no longer prints the stale "(0 = success)" hint ([683fee4](https://github.com/coreguild/CORELink/commit/683fee4616a32507fe21f9c20956cb97d0ef1689))
-* **commands:** /cl who names the guild's courier instead of a realm ([3057957](https://github.com/coreguild/CORELink/commit/30579571ef73c67e47d940bdaf350afd3a063add))
-* **release:** a release candidate carries its rc number in game and in its zip name ([1436dac](https://github.com/coreguild/CORELink/commit/1436dac22247230f1c41a2773e2a7e2066c03f73))
-* clean names and tags sent by other clients and harden the chat handlers ([ea235d6](https://github.com/coreguild/CORELink/commit/ea235d6d6e1a44c0536d74ac624ac421d4412b4b))
-* **ci:** only an unreachable version server passes with a warning, and only on pull requests ([0750dea](https://github.com/coreguild/CORELink/commit/0750dea9978016d31d24c9da79f341a434ed91eb))
-* **relay:** the newer-protocol notice needs a packet's shape and skips our own and muted guilds ([c2efdd5](https://github.com/coreguild/CORELink/commit/c2efdd51a1f1925ef9e5545b9e825dd23e84d8f4))
-* **site:** the candidate card stays hidden when stable has moved past the candidate ([5fdd8b0](https://github.com/coreguild/CORELink/commit/5fdd8b0907df2e92066c95790d306d8bc0e0c06c))
-* strip line breaks from relayed text, clean peer cards, and wait ten minutes before forgetting a nickname ([f103ac1](https://github.com/coreguild/CORELink/commit/f103ac11c4723e11c76acf01af314b2490ccd6ba))
-* **channel:** keep the link-channel name match as it was in 0.2.0 ([07b2604](https://github.com/coreguild/CORELink/commit/07b26047389b949a090540d0c1ccdf2a81ca48a2))
-* **roster:** a client on a release candidate is told when its release is out ([7cd81e2](https://github.com/coreguild/CORELink/commit/7cd81e2bcde79a9d610ff9f80094c4bb9b73d45e))
-* **relay:** a line with a quest link is no longer shown more than once in the linked guild ([c44b7b7](https://github.com/coreguild/CORELink/commit/c44b7b7261b9e17457ea1da3e7e372045626d18f))
-* **relay:** two variants of one item linked back to back are both shown; the line key keeps a link's name ([e8e4863](https://github.com/coreguild/CORELink/commit/e8e486338baba84306b7ad0e637e90e4f747adfb))
-* **relay:** only quest links are compared by quest id; other links keep their data, the community copy is matched too ([65f615f](https://github.com/coreguild/CORELink/commit/65f615f51578577df8f82e9ce3afbcb3c6b524f6))
-* **relay:** a line on the link channel is shown under the player who posted it, not the name written in it ([251a6ab](https://github.com/coreguild/CORELink/commit/251a6ab5e061e5b4e3da0ebb54261b2a9373358d))
-* **relay:** a packet naming another author also loses the rank and nickname it claims, and its poster is no peer ([973793d](https://github.com/coreguild/CORELink/commit/973793d70ff2b213179cda8e10456dc63c123400))
-* **relay:** a line is dropped when its author is not a possible character name, or a guildmate sends it for another guild ([aacbda8](https://github.com/coreguild/CORELink/commit/aacbda8bf0eb5401eb33ee12feefcb44bc45a1c9))
-* **relay:** the name rule covers the whole author and only where the game does not name the poster ([3735225](https://github.com/coreguild/CORELink/commit/37352253c6bc2d1e32d36ce45b1ac1c8b6447c7b))
-* **relay:** a realm after the author's name may use any letters; only spaces, pipes and control bytes are refused ([b281790](https://github.com/coreguild/CORELink/commit/b281790bfe02bbb68e3ed91abbc6d53f6b20ffd7))
+* **site:** review findings: download links, club= before guilds=, report fields, stricter command check ([bf1c93f](https://github.com/coreguild/CORELink/commit/bf1c93fa4cfae705c0b56b4405d0f677b6552709))
+* **site:** review findings on the sectioned pages ([5068018](https://github.com/coreguild/CORELink/commit/5068018868c3a2c57b3d5913708bd55196fbd978))
+* **news:** take an offline officer's announcement where the roster lists only who is online ([9bde2cc](https://github.com/coreguild/CORELink/commit/9bde2cca3969b5a5726b87ef797277c6127dd6d8))
+* **news:** review fixes for handing on confirmations ([45b9b8a](https://github.com/coreguild/CORELink/commit/45b9b8aba97665b3ca693d39bed0ca0a242cd542))
+* **news:** keep confirmations that a test build saved as a bare revision number ([c16edfc](https://github.com/coreguild/CORELink/commit/c16edfc4364ed1e87eb14358ed5ca93bd76ac4a9))
+* **news:** the courier finds and greets a peer in each linked guild before offering announcements ([efe534e](https://github.com/coreguild/CORELink/commit/efe534e7fc40b535c35a40223a3bc836bce903fe))
+* **news:** match a peer whether or not the whisper names their realm, and log why an offer is not taken ([af035b9](https://github.com/coreguild/CORELink/commit/af035b9fe6351cc01f35913e62a5d5c9585fefe9))
+* **news:** the courier offers linked announcements soon after login ([3c3a94e](https://github.com/coreguild/CORELink/commit/3c3a94eb49b032a7a34e9c4bfbc48d28b6ca648d))
+* **news:** review of linked announcements: who offers, per-guild limits, lost and waiting pieces ([998e45a](https://github.com/coreguild/CORELink/commit/998e45a24dca13b8afec563badb377dda1293e2a))
 
 
 ### Documentation
 
-* **skills:** unslop skill, trimmed to this project's prose, run from the self-review when prose changes ([a0337bb](https://github.com/coreguild/CORELink/commit/a0337bb082dd37dbc58b350d8c36bceedfac5753))
-* **skills:** unslop keeps the repository's own conventions; the self-review reads the file, since it is hidden ([5fc7d00](https://github.com/coreguild/CORELink/commit/5fc7d0022a8e98e3d7a0a7f44a35c440c6517fdb))
-* **commands:** lastSend ok, not 0, in troubleshooting; describe the /cl who refusal without quoting it ([5a90132](https://github.com/coreguild/CORELink/commit/5a901326f01b4be1ae0e15e723a2a3fbdb578860))
-* what a receiver can and cannot tell about a forged line ([9d13d17](https://github.com/coreguild/CORELink/commit/9d13d17dfb477c5de7c4c6ff1a8a8634f84f9608))
+* **site:** guide pages for players, guild masters and troubleshooting on the download site ([6b1fd23](https://github.com/coreguild/CORELink/commit/6b1fd2344ea147db21e90f163516c09c5c63cb3d))
+* **site:** the guide is the homepage, with a welcome and Download and CurseForge at the top; modern look ([d5e5658](https://github.com/coreguild/CORELink/commit/d5e56585d72ee6ea821b4b82acf3579f98ef147a))
+* **release:** point the permanent-URL comment at site/download.html ([7660388](https://github.com/coreguild/CORELink/commit/76603886a04d0c24955bcf21577a4cccedaaaf25))
+* **site:** a triangle accent in the hero, and fewer generic effects ([c7d538d](https://github.com/coreguild/CORELink/commit/c7d538d2c4f1f0e6879aedb29119704545c09eba))
+* **site:** the CurseForge link is core-link ([f3d8f14](https://github.com/coreguild/CORELink/commit/f3d8f14fa9f00c639125d070f1cadb5b6947a5b6))
+* **site:** the CORELink wolf in the hero, as the tab icon and brand mark, and the site in its colours ([bfbf23b](https://github.com/coreguild/CORELink/commit/bfbf23b7662b0275d35b331555086cc6df26ed75))
+* **site:** every page in full-width sections themed on the logo ([ee7dbff](https://github.com/coreguild/CORELink/commit/ee7dbff3d942999e569dce2b47cca3d4c7780525))
 
 
 ### Maintenance
 
-* **harness:** the version checks fail, not crash, against an addon without the feature ([49fb02b](https://github.com/coreguild/CORELink/commit/49fb02be77738661ac7ae936b7e14f19819a10c7))
-* **commands:** keep the /cl who check from shifting the who rounds after it ([d4a4d16](https://github.com/coreguild/CORELink/commit/d4a4d160d0fd8b4b4c74628bd9673b3afcaf1c03))
-* the fan-out check uses a guildmate who is already an addon user, so the courier does not change ([ec6c90b](https://github.com/coreguild/CORELink/commit/ec6c90b858253263091dbd9eb3e0d400e3477070))
-* **compat:** the oldest supported release is 0.2.2 ([9ec23fa](https://github.com/coreguild/CORELink/commit/9ec23fa67d6fd4fb7825f22eaf101ec33dfc718a))
+* **site:** match commands without a pipe into grep -q (broken pipe under pipefail in CI) ([d0bff68](https://github.com/coreguild/CORELink/commit/d0bff68b0dfea391aed6f16c3cf96b02ff2289e9))
+* **news:** the linked-guild checks fail without the change instead of crashing ([babdf18](https://github.com/coreguild/CORELink/commit/babdf1834a7aa4f235de57ecd5ace2f62910ec93))
 
 Direct download (RC channel): https://coreguild.github.io/CORELink/rc/CORELink.zip
