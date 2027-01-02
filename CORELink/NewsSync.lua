@@ -136,16 +136,14 @@ C_Timer.NewTicker(1, Drain)
 ---------------------------------------------------------------- what we hold
 local function Age(item) return item.mod - item.at end
 
--- How far back our store goes: the date of the oldest announcement when it is full, else 0. Ours and other
--- guilds' are counted apart (News.lua), so it is full when every kind we hold is.
+-- How far back our store goes: the date of the oldest announcement when it is full, else 0. With another
+-- guild's announcements in it the store is never called full: they are counted apart, per guild (News.lua),
+-- so the oldest date would hide what is missing of one kind behind the other.
 local function Floor(all)
-  local ours, theirs = 0, 0
   for _, item in ipairs(all) do
-    if item.from then theirs = theirs + 1 else ours = ours + 1 end
+    if item.from then return 0 end
   end
-  local max = NS.NEWS_MAX_ITEMS
-  if #all == 0 or (ours > 0 and ours < max) or (theirs > 0 and theirs < max) then return 0 end
-  return all[#all].at
+  return #all >= NS.NEWS_MAX_ITEMS and all[#all].at or 0
 end
 
 -- Our lists, "floor~ceil~id.rev.age,...": every item newest first, in as many messages as it takes.

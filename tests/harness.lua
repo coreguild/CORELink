@@ -2025,6 +2025,14 @@ else
   local oursKept, theirsKept = 0, 0
   for _, it in pairs(store().items) do if it.from then theirsKept = theirsKept + 1 else oursKept = oursKept + 1 end end
   check("linked news: other guilds' announcements are counted apart, and do not push out our own", theirsKept == 20 and oursKept == 1 and store().items.ab12000c ~= nil, theirsKept .. " " .. oursKept)
+  for i = 1, 25 do NS.NewsAccept(item(string.format("ab16%04d", i), 1, "Quin Quat", "Quat " .. i, "x", { from = "Quat", at = GetServerTime() - 20 + i, mod = GetServerTime() - 20 + i })) end
+  local perTag = {}
+  for _, it in pairs(store().items) do if it.from then perTag[it.from] = (perTag[it.from] or 0) + 1 end end
+  check("linked news: and one guild's do not push out another's", perTag.ALT == 20 and perTag.Quat == 20, tostring(perTag.ALT) .. " " .. tostring(perTag.Quat))
+  check("linked news: holding other guilds' announcements, we do not tell guildmates our list ends at a date", (NS.NewsDigests()[#NS.NewsDigests()] or ""):find("^0~") ~= nil, NS.NewsDigests()[#NS.NewsDigests()])
+  carry(item("ab170001", 3, "Ann Alt", "", "", { from = "ALT", deleted = true, at = GetServerTime(), mod = GetServerTime() }), "Zoe Alt")
+  check("linked news: the deletion of an announcement we never held is not kept", store().items.ab170001 == nil)
+  CORELinkDB.lockdown = nil
   carry(item("ab120030", 1, "Ann Alt", "Names another carrier", "x", { from = "ALT", via = "Quin Quat", at = GetServerTime(), mod = GetServerTime() }), "Zoe Alt")
   deliver(item("ab120031", 1, "Ann Alt", "Handed on with its carrier", "x", { from = "ALT", via = "Zoe Alt", at = GetServerTime(), mod = GetServerTime() }), "Dora-Beta")
   check("delivered by: a carrier named inside the whisper is not believed, and a guildmate's word is kept as such", store().items.ab120030 ~= nil and store().items.ab120030.via == "Zoe Alt" and store().items.ab120031 ~= nil and store().items.ab120031.via == "Zoe Alt" and store().items.ab120031.direct == nil, tostring(store().items.ab120030 and store().items.ab120030.via))
@@ -2081,9 +2089,12 @@ else
   for _, name in ipairs({ "Zoe Alt", "Quin Quat", "Quill Quat" }) do CORELinkDB.peers[name].seen = GetTime() end
   wmark = #sentAddon; NS.NewsLogin(); advance(60)
   check("linked news: the courier offers soon after login, not only at the ten-minute round", wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
-  guildMsg("PRESENT~0.2.0-test", "Bob-Beta"); wmark = #sentAddon
+  guildMsg("PRESENT~0.2.0-test", "Aab Old-Beta"); wmark = #sentAddon
+  NS.NewsSubmit(wideId, "For everyone", "Moved to Tuesday.", "", "", false, true); advance(30)
+  check("linked news: a guildmate ahead of us whose client does not know announcements does not keep ours from offering", #whisperSends(wmark, "NEWSWH~") > 0)
+  guildMsg("NEWSHAVE~0~0~", "Bob-Beta"); guildMsg("PRESENT~0.2.0-test", "Bob-Beta"); wmark = #sentAddon
   NS.NewsDelete(wideId); advance(30)
-  check("linked news: only the courier offers", store().items[wideId].deleted == true and store().items[wideId].wide == true and #whisperSends(wmark, "NEWSWH~") == 0)
+  check("linked news: one client offers: the first of those that know announcements", store().items[wideId].deleted == true and store().items[wideId].wide == true and #whisperSends(wmark, "NEWSWH~") == 0)
   myRank = 3; advance(130)
 
   -- not in a guild

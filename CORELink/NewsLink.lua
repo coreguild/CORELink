@@ -27,8 +27,9 @@ local silent = {}           -- peer's name -> when an offer to them ran out unan
 local asked = {}            -- id.rev.age -> when we asked a peer for it
 local refused = {}          -- id.rev.age -> true: it came and we could not keep it (too old for us)
 local partial = {}          -- sender~id~rev -> { n =, got =, parts =, t = } while pieces arrive
-local outbox = {}           -- { target =, text = }: pieces waiting, two a second, behind nothing of the chat
+local outbox = {}           -- { target =, body = }: pieces waiting, one a second, apart from the chat
 local soon = false          -- an offer is waiting for its moment
+local capable = {}          -- guildmate -> true: their client sent an announcement packet, so it can offer too
 
 local function On()
   local db = NS.db
@@ -41,6 +42,24 @@ local function CountKeys(t) local n = 0 for _ in pairs(t) do n = n + 1 end retur
 function NS.NewsTrusted(item)
   if item.from then return item.from ~= NS.GetTag() end
   return NS.NewsIsOfficer(item.by)
+end
+
+-- Who offers for our guild: the alphabetically first of ourselves and the guildmates seen in the last six
+-- minutes whose client knows announcements. The chat courier (Whisper.lua) may run a release that does not;
+-- when two clients both think it is them, a guild is offered the same list twice and asks once.
+local function Offers()
+  local me, now = NS.MyName(), GetTime()
+  for name, t in pairs(NS.addonUsers) do
+    if capable[name] and now - t <= 360 and name < me then return false end
+  end
+  return true
+end
+for _, kind in ipairs({ "NEWSHAVE", "NEWSITEM" }) do
+  local plain = NS.guildPackets[kind]
+  NS.guildPackets[kind] = function(rest, sender)
+    capable[sender] = true
+    return plain(rest, sender)
+  end
 end
 
 -- The check value of a message of that kind from that player.
@@ -93,7 +112,7 @@ end
 -- very list with "nothing wanted". Every ten minutes, and soon after such an announcement is posted or edited.
 function NS.NewsLinkOffer()
   soon = false
-  if not On() or not NS.NewsStore() or not NS.IsCourier() or not NS.WhisperAvailable() then return end
+  if not On() or not NS.NewsStore() or not Offers() or not NS.WhisperAvailable() then return end
   local lists = NS.NewsLists(Wide())
   if #lists == 0 then return end
   local all, now, targets = table.concat(lists, ","), GetTime(), Targets()
@@ -113,7 +132,7 @@ end
 function NS.NewsLinkSoon()
   if soon then return end
   soon = true
-  if On() and NS.IsCourier() and #Wide() > 0 then NS.FindPeers() end
+  if On() and Offers() and #Wide() > 0 then NS.FindPeers() end
   C_Timer.After(15, NS.NewsLinkOffer)
 end
 
@@ -174,25 +193,27 @@ NS.whisperPackets.NEWSWH = function(rest, sender)
   local tag = FromPeer(sender)
   local list = tag and Checked("NEWSWH", rest, sender)
   if not list then return end
-  local store, want, now = NS.NewsStore(), {}, GetTime()
+  local store, want, now, waiting = NS.NewsStore(), {}, GetTime(), false
   if CountKeys(asked) > 200 then wipe(asked) end
   for id, rev, age in list:gmatch("(%x%x%x%x%x%x%x%x)%.(%d+)%.(%d+)") do
     local mine, copy = store.items[id], id .. "." .. rev .. "." .. age
     rev, age = tonumber(rev), tonumber(age)
     local newer = not mine
       or (mine.from == tag and (rev > mine.rev or (rev == mine.rev and age > mine.mod - mine.at)))
-    if newer and not refused[copy] and #want < MAX_WANT and now - (asked[copy] or -ASK_AGAIN) >= ASK_AGAIN then
-      want[#want + 1], asked[copy] = id, now
-    end
+    local fresh = now - (asked[copy] or -ASK_AGAIN) < ASK_AGAIN
+    if newer and not refused[copy] and fresh then waiting = true end
+    if newer and not refused[copy] and not fresh and #want < MAX_WANT then want[#want + 1], asked[copy] = id, now end
   end
-  Whisper("NEWSWQ", sender, table.concat(want, ","))
+  -- "nothing wanted" tells the other guild to stop offering: not while what we asked for is still on its way
+  if #want > 0 or not waiting then Whisper("NEWSWQ", sender, table.concat(want, ",")) end
 end
 
 -- Every piece is here: take the announcement if it says it is from the whisperer's guild, and give it to ours.
 local function Complete(id, rev, payload, sender, tag)
   local item = NS.NewsUnpack(id, rev, payload)
   if item then item.via, item.direct = NS.PeerName(sender), true end   -- who whispered it: the game vouches
-  if not item or item.from ~= tag or not NS.NewsAccept(item, sender) then
+  local unknown = item and item.deleted and not NS.NewsStore().items[id]   -- a deletion of nothing we hold
+  if not item or item.from ~= tag or unknown or not NS.NewsAccept(item, sender) then
     if CountKeys(refused) > 200 then wipe(refused) end
     if item and item.mod and item.at then refused[id .. "." .. rev .. "." .. (item.mod - item.at)] = true end
     Debug("news %s.%d from %s <%s> not taken", id, rev, NS.PeerName(sender), tag)
@@ -236,10 +257,12 @@ NS.whisperPackets.NEWSWI = function(rest, sender)
   Complete(id, rev, table.concat(p.parts), sender, tag)
 end
 
--- Twice a second: one waiting piece joins the whisper queue, so carried chat is never far behind.
-C_Timer.NewTicker(0.5, function()
+-- Once a second, while whispers can be sent: one waiting piece joins the whisper queue, so carried chat is
+-- never far behind. In chat lockdown the pieces wait.
+C_Timer.NewTicker(1, function()
+  if not outbox[1] or not On() or not NS.WhisperAvailable() then return end
   local w = table.remove(outbox, 1)
-  if w and On() then Whisper("NEWSWI", w.target, w.body) end
+  Whisper("NEWSWI", w.target, w.body)
 end)
 
 -- Every ten minutes: an offer nobody answered marks that peer as silent, then offer again.

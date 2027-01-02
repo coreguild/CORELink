@@ -250,7 +250,9 @@ guild has the key, and a peer's guild is what its `HELLO` said, so a member of o
 another's courier; and a channel without a password gives no protection at all. The game's `bit` library is
 needed; without it nothing is sent or taken.
 
-The guild's courier offers its guild's own `wide` announcements to one live peer of every other guild:
+One client per guild offers its guild's own `wide` announcements to one live peer of every other guild: the
+alphabetically first of the addon users seen in the last six minutes whose client has sent an announcement
+packet (the chat courier may run a release without the feature). It sends
 `NEWSWH~mac~id.rev.age,...`, 15 seconds after one is posted or edited and every ten minutes, until that
 guild's peer answers the same list with an empty `NEWSWQ`. Before the offer the courier looks up the link
 channel's members and greets the ones whose guild it does not know (`NS.FindPeers`), and sends the chosen
@@ -260,14 +262,15 @@ leave an offer unanswered in the last hour, so a peer on an older release does n
 The peer answers `NEWSWQ~mac~id,id,...` with the ones its guild lacks or holds an older copy of from that
 same guild; a copy it asked for and did not get is asked for again after a minute. The courier sends each as
 `NEWSWI~mac~id~rev~part~parts~<piece>` (packed as in `NEWSITEM`, with `@TAG` naming the courier's guild),
-one answer per offer, from its own queue of at most 400 pieces at two a second, so carried chat is not held
-up. The peer takes an announcement only if its `from` is the tag it knows the whisperer by, then hands it to
+one answer per offer, from its own queue of at most 400 pieces at one a second, so carried chat is not held
+up; in chat lockdown the pieces wait. A peer that is still waiting for what it asked does not answer
+"nothing wanted", and does not keep the deletion of an announcement it never held. The peer takes an announcement only if its `from` is the tag it knows the whisperer by, then hands it to
 its own guild as `NEWSITEM`, where the usual sync spreads it.
 
 Rules that hold on every client: an item with `from` is never offered onward and cannot be edited or deleted
 outside the guild that wrote it; a copy never replaces one with a different `from` (none included), so no
-guild can change another's announcement; other guilds' items are counted apart from a guild's own when the
-store is cut to twenty of each. Confirmations of an important announcement stay inside each guild.
+guild can change another's announcement; the store keeps twenty of a guild's own and twenty per other guild (sixty
+from other guilds at most), so none crowds out another. Confirmations of an important announcement stay inside each guild.
 
 ### Approval by the receiving guild's officers
 

@@ -177,13 +177,15 @@ function NS.NewsAll()
   return all
 end
 
--- Keep the newest NEWS_MAX_ITEMS of our own and as many from other guilds, so that neither crowds out the
--- other, and nothing older than NEWS_MAX_AGE.
+-- Keep the newest NEWS_MAX_ITEMS of our own and of each other guild, so that none crowds out another, at
+-- most three times that from other guilds together, and nothing older than NEWS_MAX_AGE.
 local function Prune(store)
-  local now, ours, theirs = Now(), 0, 0
+  local now, count, theirs, max = Now(), {}, 0, NS.NEWS_MAX_ITEMS
   for _, item in ipairs(NS.NewsAll()) do
-    if item.from then theirs = theirs + 1 else ours = ours + 1 end
-    if (item.from and theirs or ours) > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
+    local kind = item.from or ""
+    count[kind] = (count[kind] or 0) + 1
+    if item.from then theirs = theirs + 1 end
+    if count[kind] > max or theirs > 3 * max or now - item.at > NS.NEWS_MAX_AGE then
       store.items[item.id], store.read[item.id], store.reminded[item.id] = nil, nil, nil
       store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
       store.ok[item.id] = nil
