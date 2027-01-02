@@ -2,7 +2,9 @@
 -- Two packet kinds, both new (a release that does not know them ignores them):
 --   NEWSITEM~id~rev~part~parts~<piece>     one piece of an announcement; the pieces joined are
 --                                          author~by~at~mod~event~flags~title~body (body: \n and \\ escaped;
---                                          flags: D deleted, I important)
+--                                          flags: D deleted, I important, W for linked
+--                                          guilds too, then "@TAG" or "@TAG Name" in a guild that
+--                                          received it from TAG, whispered across by Name)
 --   NEWSHAVE~floor~ceil~id.rev.age,...     what the sender holds, newest first. age is mod - at, which tells
 --                                          two copies with the same rev apart. A list too long for one message
 --                                          is sent as several, each covering the announcements dated after
@@ -12,7 +14,7 @@
 -- unless a guildmate just sent the same list. Whoever holds something the sender lacks sends it after a random
 -- wait, unless a guildmate began sending it meanwhile; whoever lacks something the sender holds answers with
 -- its own list. Messages leave one a second from a queue. Provides NS.NewsBroadcast, NS.NewsSendHave,
--- NS.NewsPack, NS.NewsUnpack, NS.NewsDigests, NS.NewsSend, NS.NewsSyncCounts.
+-- NS.NewsPack, NS.NewsUnpack, NS.NewsPieces, NS.NewsDigests, NS.NewsSend, NS.NewsSyncCounts.
 local _, NS = ...
 local SEP, IsMe = NS.SEP, NS.IsMe
 
@@ -38,7 +40,8 @@ end
 
 function NS.NewsPack(item)
   return table.concat({ item.author, item.by, item.at, item.mod, item.event or "",
-    (item.deleted and "D" or "") .. (item.important and "I" or ""),
+    (item.deleted and "D" or "") .. (item.important and "I" or "") .. (item.wide and "W" or "")
+      .. (item.from and ("@" .. item.from .. (item.via and (" " .. item.via) or "")) or ""),
     item.title or "", Escape(item.body or "") }, SEP)
 end
 
@@ -46,10 +49,16 @@ end
 function NS.NewsUnpack(id, rev, payload)
   local author, by, at, mod, event, flags, title, body = NS.Split(payload, 8)
   if not body then return nil end
-  local deleted = flags:find("D", 1, true) ~= nil
+  local letters, from = flags:match("^(%u*)(.*)$")
+  local via                                                 -- after the letters: nothing, @TAG or "@TAG Name"
+  if from ~= "" then from, via = from:match("^@(%S+) ?(.*)$") end
+  if not from then return nil end
+  local deleted = letters:find("D", 1, true) ~= nil
   return { id = id, rev = rev, author = NS.CleanField(author), by = NS.CleanField(by),
     at = tonumber(at), mod = tonumber(mod), event = (not deleted) and tonumber(event) or nil,
-    deleted = deleted or nil, important = (not deleted and flags:find("I", 1, true) ~= nil) or nil,
+    deleted = deleted or nil, important = (not deleted and letters:find("I", 1, true) ~= nil) or nil,
+    wide = letters:find("W", 1, true) ~= nil or nil, from = from ~= "" and from or nil,
+    via = (via and NS.ValidName(via)) and via or nil,
     title = deleted and "" or NS.NewsCleanTitle(title),
     body = deleted and "" or NS.NewsCleanBody(Unescape(body)) }
 end
@@ -69,6 +78,8 @@ local function Pieces(payload)
   end
   return out
 end
+
+NS.NewsPieces = Pieces
 
 ---------------------------------------------------------------- the queue
 local function Unqueue(id, rev, autoOnly)
@@ -125,6 +136,16 @@ C_Timer.NewTicker(1, Drain)
 ---------------------------------------------------------------- what we hold
 local function Age(item) return item.mod - item.at end
 
+-- How far back our store goes: the date of the oldest announcement when it is full, else 0. With another
+-- guild's announcements in it the store is never called full: they are counted apart, per guild (News.lua),
+-- so the oldest date would hide what is missing of one kind behind the other.
+local function Floor(all)
+  for _, item in ipairs(all) do
+    if item.from then return 0 end
+  end
+  return #all >= NS.NEWS_MAX_ITEMS and all[#all].at or 0
+end
+
 -- Our lists, "floor~ceil~id.rev.age,...": every item newest first, in as many messages as it takes.
 function NS.NewsDigests()
   if not NS.NewsStore() then return nil end
@@ -139,7 +160,7 @@ function NS.NewsDigests()
     entries[#entries + 1] = entry
     len = len + #entry + 1
   end
-  local floor = (#all >= NS.NEWS_MAX_ITEMS) and all[#all].at or 0
+  local floor = Floor(all)
   out[#out + 1] = floor .. SEP .. ceil .. SEP .. table.concat(entries, ",")
   return out
 end
@@ -198,7 +219,7 @@ local function PushUnheard(items, since)
   for _, item in ipairs(items) do
     local key = item.id .. "." .. item.rev
     local fresh = store.items[item.id] == item and not HeardSince(item.id, item.rev, since)
-    if fresh and now - (pushedAt[key] or -1000) > 60 and NS.NewsValid(item) and NS.NewsIsOfficer(item.by) then
+    if fresh and now - (pushedAt[key] or -1000) > 60 and NS.NewsValid(item) and NS.NewsTrusted(item) then
       pushedAt[key] = now
       Enqueue(item, true, since)
     end
@@ -260,6 +281,7 @@ local function Complete(id, rev, payload, sender)
   end
   NS.news.taken = NS.news.taken + 1
   NS.Debug("news %s.%d from %s taken%s", id, rev, sender, item.deleted and " (a deletion)" or "")
+  if item.wide and not item.from and NS.NewsLinkSoon then NS.NewsLinkSoon() end   -- the courier offers it
   if item.important and NS.NewsAckTell then NS.NewsAckTell() end   -- guildmates send who confirmed it
   if NS.NewsArrived then NS.NewsArrived(item) end
 end

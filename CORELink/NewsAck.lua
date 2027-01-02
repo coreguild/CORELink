@@ -21,7 +21,7 @@
 -- for someone who did not confirm, so officers are shown which names were only handed on, and such names
 -- never crowd out the ones heard directly.
 -- Provides NS.NewsNeedsAck, NS.NewsPending, NS.NewsAcknowledge, NS.NewsAckedBy, NS.NewsNotAcked,
--- NS.NewsAckText, NS.NewsAckTell, NS.NewsAckLogin.
+-- NS.NewsAckText, NS.NewsAckTell, NS.NewsAckLogin, NS.NewsLists.
 local _, NS = ...
 local SEP, IsMe = NS.SEP, NS.IsMe
 
@@ -53,6 +53,7 @@ end
 function NS.NewsNeedsAck(item)
   local store = NS.NewsStore()
   return store ~= nil and item.important == true and not item.deleted and store.acked[item.id] ~= Copy(item)
+    and not NS.NewsWaiting(item)
 end
 
 -- Announcements that still want something from the player: unread, or important and not confirmed.
@@ -118,6 +119,8 @@ local function Lists(list)
   if #cur > 0 then out[#out + 1] = table.concat(cur, ",") end
   return out
 end
+
+NS.NewsLists = Lists
 
 ---------------------------------------------------------------- this account's confirmations
 local function SendMine()

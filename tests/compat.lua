@@ -9,6 +9,14 @@
 local oldDir, newDir, baseline = arg[1], arg[2], arg[3] or "release"
 assert(oldDir and newDir, "usage: lua tests/compat.lua <released addon dir> <working copy addon dir> [label]")
 local unpack = unpack or table.unpack
+-- The game's bit library, for the host Lua: operators where it has them, else its own library.
+local hostBit = rawget(_G, "bit") or rawget(_G, "bit32") or load([[return {
+  band = function(a, b, c) local r = a & b if c then r = r & c end return r end,
+  bor = function(a, b) return a | b end,
+  bxor = function(a, b, c) local r = a ~ b if c then r = r ~ c end return r & 0xffffffff end,
+  bnot = function(a) return (~a) & 0xffffffff end,
+  rshift = function(a, n) return (a & 0xffffffff) >> n end,
+  lshift = function(a, n) return (a << n) & 0xffffffff end }]])()
 local OLD = { dir = oldDir, label = baseline, version = (baseline:gsub("^v", "")) }
 local NEW = { dir = newDir, label = "the working copy" }
 
@@ -295,6 +303,7 @@ local function join(w, spec)
   local env = setmetatable({}, { __index = _G })
   env._G, env.unpack, env.SlashCmdList, env.CORELinkDB = env, unpack, {}, spec.db
   env.wipe = function(t) for k in pairs(t) do t[k] = nil end end
+  env.bit = hostBit
   -- a fixed "random" per client: back-offs are the same on every Lua version, and a test can make one client faster
   env.math = setmetatable({ random = function() return spec.rand or 0.5 end }, { __index = math })
   describeClient(w, c, env)
@@ -656,8 +665,8 @@ guildInfo("CORELink: CompatLink pw1 ALFA 1 later=thing echo=on guilds=Bravo Guil
   "channel=CompatLink password=pw1 tag=ALFA officerRank=1 club=nil echo=true guilds=Bravo Guild")
 
 ---------------------------------------------------------------- CORE News: packet kinds the release does not know
--- Announcements travel as NEWSITEM, NEWSHAVE, NEWSACK, NEWSACKH and NEWSACKS on the guild addon channel. The release
--- reads the leading letters as the kind and must ignore them all.
+-- Announcements travel as NEWSITEM, NEWSHAVE, NEWSACK, NEWSACKH, NEWSACKS, NEWSOK, NEWSNO, NEWSOKQ on the guild
+-- addon channel. The release reads the leading letters as the kind and must ignore them all.
 do
   local from = w.tick()
   check("news: the working copy tells its guild which announcements it holds (NEWSHAVE)",
@@ -667,6 +676,13 @@ do
   w.addon(mia, "CORELink", "NEWSACK~0a0b0c0d.1", "GUILD")
   w.addon(mia, "CORELink", "NEWSACKH~0a0b0c0d.1.0.1.0badf00d", "GUILD")
   w.addon(mia, "CORELink", "NEWSACKS~0a0b0c0d~1.0~Mia Moss", "GUILD")
+  w.addon(mia, "CORELink", "NEWSOK~Mia Moss~0a0b0c0d.1.0", "GUILD")
+  w.addon(mia, "CORELink", "NEWSOKQ~0a0b0c0d.1.0", "GUILD")
+  w.addon(mia, "CORELink", "NEWSNO~Mia Moss~0a0b0c0d.1.0", "GUILD")
+  for _, text in ipairs({ "NEWSWH~0badf00d0badf00d~0a0b0c0d.1.0", "NEWSWQ~0badf00d0badf00d~0a0b0c0d",
+    "NEWSWI~0badf00d0badf00d~0a0b0c0d~1~1~1~Mia Moss~Mia Moss~1~1~~@BRAV~Raid night~Bring flasks" }) do
+    w.addon(mia, "CORELink", text, "WHISPER", "Abe Alder")
+  end
   w.flush(); w.advance(15)
   check("news: the release draws nothing for an announcement packet and sends nothing back",
     times(abe, from, "Raid night") == 0 and #abe:sends(from, "GUILD", "NEWS") == 0)
