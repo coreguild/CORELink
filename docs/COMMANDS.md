@@ -59,7 +59,7 @@ Officers (the guild master and every rank at or above the officer rank on the CO
 
 An officer can tick **Important** in the editor. Members then have to click **I have read this**; until they do, the window opens at every login. Officers see in the window who confirmed, with their CORELink nickname if they set one, and who of the members seen with the addon has not. A `*` marks a name that another member's client passed on while the officer was offline. Members without CORELink cannot confirm and are not listed.
 
-An officer can also tick **Also for the linked guilds**. The announcement then appears in every linked guild whose guild master listed your guild's tag under `news=` on their CORELink line, marked with your tag. Only your guild's officers can edit or delete it. It reaches another guild when one addon user of each guild is online at the same time; CORELink keeps offering it until then. Confirmations of an important announcement stay inside each guild.
+An officer can also tick **Also for the linked guilds**. The announcement then appears in every linked guild, marked with your tag. Only your guild's officers can edit or delete it. It reaches another guild when one addon user of each guild is online at the same time; CORELink keeps offering it until then. Confirmations of an important announcement stay inside each guild.
 
 ## Control Community mirroring
 
@@ -87,7 +87,6 @@ These commands change settings on your client. To share the settings with your g
 | `/cl channel <name>` | Changes the channel name on your client. |
 | `/cl password <password>` | Changes the channel password on your client. |
 | `/cl tag <tag>` | Changes the guild tag on your client. |
-| `/cl newsfrom <tag>,<tag>` | Sets the linked guilds whose announcements your guild shows (the `news=` part of the line). `/cl newsfrom none` clears it; without a tag it shows the current list. |
 | `/cl officerrank <n>` | Treats ranks 0 through `n` as officers when displaying chat. Rank 0 is the guild master. |
 | `/cl clear` | Clears the connection settings on your client. |
 
@@ -96,14 +95,13 @@ These commands change settings on your client. To share the settings with your g
 See [Link your guild](../README.md#link-your-guild) for a setup example. The square brackets below mark optional fields. Leave the brackets out of the line you paste into Guild Information.
 
 ```text
-CORELink: <channel> <password|-> [tag|-] [officerRankCutoff] [club=<community>] [echo=on] [news=<tag>,<tag>] [guilds=<name>, <name>]
+CORELink: <channel> <password|-> [tag|-] [officerRankCutoff] [club=<community>] [echo=on] [guilds=<name>, <name>]
 ```
 
 - Use the same channel and password for all linked guilds. Use `-` in the password position if the channel has no password.
 - Give each guild a distinct tag of up to eight characters. Use `-` or omit the tag to let CORELink make one from the guild name.
 - The officer rank cutoff defaults to 1, so ranks 0 and 1 are shown as officers.
 - Add `echo=on` if you want one addon user to re-post linked messages into guild chat for members without CORELink. Try this in a test guild before using it on the live Forever servers.
-- Add `news=` followed by the tags of linked guilds, separated by commas with no spaces, to show those guilds' announcements in yours (see CORE News above). Without it your guild shows only its own announcements. Each guild chooses for itself.
 - `guilds=` followed by guild names is still accepted at the end of the line, and does nothing since 0.2.1. You can leave it or delete it.
 
 ### Mirror chat into a WoW Community

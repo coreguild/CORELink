@@ -26,7 +26,7 @@ read_globals = {
   "GetGuildInfo", "GetGuildInfoText", "IsInGuild", "GetNumGuildMembers", "GetGuildRosterInfo", "GuildRoster",
   "C_GuildInfo", "GetClassInfo", "GetRealmName", "GetNormalizedRealmName", "UnitName", "UnitGUID", "UnitClass", "UnitFullName", "Ambiguate", "GetPlayerInfoByGUID",
   -- misc
-  "C_Timer", "GetTime", "GetServerTime", "time", "date", "wipe", "issecretvalue", "strsplit", "unpack",
+  "C_Timer", "GetTime", "GetServerTime", "time", "date", "wipe", "issecretvalue", "strsplit", "unpack", "bit",
 }
 files["tests/harness.lua"] = {
   std = "+lua53",                 -- harness runs on the host Lua, defines the mocks as globals

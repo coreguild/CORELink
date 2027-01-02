@@ -10,7 +10,7 @@ SLASH_CORELINK1, SLASH_CORELINK2 = "/corelink", "/cl"
 
 local GM_ONLY = {
   setup = true, channel = true, password = true, tag = true, publish = true,
-  officerrank = true, clear = true, newsfrom = true,
+  officerrank = true, clear = true,
 }
 
 local function IsGM()
@@ -71,17 +71,6 @@ commands.tag = function(arg)
 end
 
 commands.publish = function() NS.Publish() end
-
--- /cl newsfrom TAG,TAG | none: the linked guilds whose announcements this guild shows (news= on the line).
-commands.newsfrom = function(arg)
-  local list = {}
-  for tag in (arg:lower() == "none" and "" or arg):gmatch("[^,%s]+") do
-    if #list < 20 then list[#list + 1] = Clean(tag):sub(1, 8) end
-  end
-  if arg == "" then list = NS.db.newsFrom or {} else NS.db.newsFrom = list end
-  Print("this guild shows announcements from: " .. (#list > 0 and table.concat(list, ", ") or "no other guild")
-    .. ". /cl newsfrom <TAG,TAG> or none changes it; /cl publish gives the Guild Info line that shares it.")
-end
 
 commands.officerrank = function(arg)
   local n = tonumber(arg)

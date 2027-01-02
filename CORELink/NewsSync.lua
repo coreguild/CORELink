@@ -3,7 +3,7 @@
 --   NEWSITEM~id~rev~part~parts~<piece>     one piece of an announcement; the pieces joined are
 --                                          author~by~at~mod~event~flags~title~body (body: \n and \\ escaped;
 --                                          flags: D deleted, I important, W for linked
---                                          guilds too, then @TAG in the guild that received it from TAG)
+--                                          guilds too, then @TAG in a guild that received it from TAG)
 --   NEWSHAVE~floor~ceil~id.rev.age,...     what the sender holds, newest first. age is mod - at, which tells
 --                                          two copies with the same rev apart. A list too long for one message
 --                                          is sent as several, each covering the announcements dated after
@@ -133,6 +133,18 @@ C_Timer.NewTicker(1, Drain)
 ---------------------------------------------------------------- what we hold
 local function Age(item) return item.mod - item.at end
 
+-- How far back our store goes: the date of the oldest announcement when it is full, else 0. Ours and other
+-- guilds' are counted apart (News.lua), so it is full when every kind we hold is.
+local function Floor(all)
+  local ours, theirs = 0, 0
+  for _, item in ipairs(all) do
+    if item.from then theirs = theirs + 1 else ours = ours + 1 end
+  end
+  local max = NS.NEWS_MAX_ITEMS
+  if #all == 0 or (ours > 0 and ours < max) or (theirs > 0 and theirs < max) then return 0 end
+  return all[#all].at
+end
+
 -- Our lists, "floor~ceil~id.rev.age,...": every item newest first, in as many messages as it takes.
 function NS.NewsDigests()
   if not NS.NewsStore() then return nil end
@@ -147,7 +159,7 @@ function NS.NewsDigests()
     entries[#entries + 1] = entry
     len = len + #entry + 1
   end
-  local floor = (#all >= NS.NEWS_MAX_ITEMS) and all[#all].at or 0
+  local floor = Floor(all)
   out[#out + 1] = floor .. SEP .. ceil .. SEP .. table.concat(entries, ",")
   return out
 end

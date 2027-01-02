@@ -43,7 +43,7 @@ CORELink: corelink7100 hearth DEUX 1</pre>
     <p class="kicker">The Guild Information line</p>
     <div class="band-head"><span class="badge"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-book"/></svg></span><h2>What each part means</h2></div>
     <p class="band-intro">Square brackets mark optional parts. Leave the brackets out of the line you save.</p>
-    <pre class="anatomy">CORELink: <span class="a1">&lt;channel&gt;</span> <span class="a2">&lt;password|-&gt;</span> <span class="a3">[tag|-]</span> <span class="a4">[officer rank]</span> [club=&lt;community&gt;] [echo=on] [news=TAG,TAG]</pre>
+    <pre class="anatomy">CORELink: <span class="a1">&lt;channel&gt;</span> <span class="a2">&lt;password|-&gt;</span> <span class="a3">[tag|-]</span> <span class="a4">[officer rank]</span> [club=&lt;community&gt;] [echo=on]</pre>
     <div class="cmds">
       <div class="cmd"><code>channel</code><p>The shared channel. The same in every linked guild.</p></div>
       <div class="cmd"><code>password</code><p>The channel password, the same in every guild. Use <code>-</code> for none.</p></div>
@@ -51,7 +51,6 @@ CORELink: corelink7100 hearth DEUX 1</pre>
       <div class="cmd"><code>officer rank</code><p>Ranks 0 up to this number are shown as officers. Rank 0 is the guild master. The default is 1.</p></div>
       <div class="cmd"><code>club=</code><p>Also mirror chat into a WoW Community. See <a href="#community">below</a>.</p></div>
       <div class="cmd"><code>echo=on</code><p>One addon user in your guild re-posts linked messages into real guild chat, so members without CORELink can read them. Try it in a test guild first.</p></div>
-      <div class="cmd"><code>news=TAG,TAG</code><p>Show announcements from these linked guilds, named by their tags, separated by commas with no spaces. Without it your guild shows only its own. Each guild chooses for itself.</p></div>
     </div>
     <p class="note"><svg class="icon" aria-hidden="true"><use href="icons.svg#i-alert"/></svg><span>An old <code>guilds=</code> list at the end of the line is still accepted and does nothing since 0.2.1. You can delete it.</span></p>
   </div></section>
@@ -66,7 +65,6 @@ CORELink: corelink7100 hearth DEUX 1</pre>
       <div class="cmd"><code>/cl channel &lt;name&gt;</code><p>Changes the channel name.</p></div>
       <div class="cmd"><code>/cl password &lt;password&gt;</code><p>Changes the channel password.</p></div>
       <div class="cmd"><code>/cl tag &lt;tag&gt;</code><p>Changes the guild tag.</p></div>
-      <div class="cmd"><code>/cl newsfrom &lt;tag&gt;,&lt;tag&gt;</code><p>Sets the linked guilds whose announcements your guild shows. <code>/cl newsfrom none</code> clears it.</p></div>
       <div class="cmd"><code>/cl officerrank &lt;n&gt;</code><p>Shows ranks 0 to <code>n</code> as officers.</p></div>
       <div class="cmd"><code>/cl clear</code><p>Forgets the connection settings on this client.</p></div>
     </div>

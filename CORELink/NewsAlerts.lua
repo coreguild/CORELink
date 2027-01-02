@@ -202,10 +202,8 @@ end
 
 function NS.NewsSummary()
   local queued, partial, noted = NS.NewsSyncCounts()
-  local from = table.concat((NS.db and NS.db.newsFrom) or {}, ",")
-  return string.format("news items=%d unread=%d sent=%d received=%d taken=%d popups=%d queue=%d partial=%d noted=%d"
-    .. " from=%s", #NS.NewsList(), NS.NewsUnread(), news.sent, news.received, news.taken, news.popups, queued,
-    partial, noted, from ~= "" and from or "none")
+  return string.format("news items=%d unread=%d sent=%d received=%d taken=%d popups=%d queue=%d partial=%d noted=%d",
+    #NS.NewsList(), NS.NewsUnread(), news.sent, news.received, news.taken, news.popups, queued, partial, noted)
 end
 
 local function OnOff(flag) return flag and "on" or "off" end

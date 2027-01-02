@@ -8,7 +8,7 @@
 --                                acked =, acks =, told = (NewsAck.lua) }
 --   item = { id, rev, at, mod, author, by, title, body, event, important, wide, from, deleted }
 -- wide: for the linked guilds too. from: the tag of the guild it came from, in a guild that received it
--- (NewsLink.lua); such an item is taken if that guild is on our list, whoever made it.
+-- (NewsLink.lua); such an item is taken whoever made it, and kept apart from ours when counting to twenty.
 -- rev counts edits; the higher rev wins everywhere. by is who made this rev and must be an officer on the
 -- reader's own roster, or one the roster showed in the last 30 days and does not show now (offline, on a client
 -- that lists only who is online), or the item is not taken. A deleted item stays as an empty marker so the
@@ -175,11 +175,13 @@ function NS.NewsAll()
   return all
 end
 
--- Keep the newest NEWS_MAX_ITEMS and nothing older than NEWS_MAX_AGE.
+-- Keep the newest NEWS_MAX_ITEMS of our own and as many from other guilds, so that neither crowds out the
+-- other, and nothing older than NEWS_MAX_AGE.
 local function Prune(store)
-  local now = Now()
-  for i, item in ipairs(NS.NewsAll()) do
-    if i > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
+  local now, ours, theirs = Now(), 0, 0
+  for _, item in ipairs(NS.NewsAll()) do
+    if item.from then theirs = theirs + 1 else ours = ours + 1 end
+    if (item.from and theirs or ours) > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
       store.items[item.id], store.read[item.id], store.reminded[item.id] = nil, nil, nil
       store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
     end
@@ -202,7 +204,7 @@ function NS.NewsAccept(item, sender)
   local store = NS.NewsStore()
   if not store or not NS.NewsValid(item) or not NS.NewsTrusted(item) then return false end
   local old = store.items[item.id]
-  if old and not Newer(item, old) then return false end
+  if old and (not Newer(item, old) or old.from ~= item.from) then return false end   -- a guild changes only its own
   if old and sender and sender ~= item.by and item.rev > old.rev + REV_JUMP then return false end
   store.items[item.id] = item
   Prune(store)
@@ -217,12 +219,11 @@ function NS.NewsAccept(item, sender)
 end
 
 ---------------------------------------------------------------- reading
--- The announcements to show: not deleted, newest first. Another guild's is shown while that guild is on
--- our list (NewsLink.lua); taken off the list, its announcements are hidden and no longer handed on.
+-- The announcements to show: not deleted, newest first.
 function NS.NewsList()
   local list = {}
   for _, item in ipairs(NS.NewsAll()) do
-    if not item.deleted and (not item.from or NS.NewsFromAllowed(item.from)) then list[#list + 1] = item end
+    if not item.deleted then list[#list + 1] = item end
   end
   return list
 end

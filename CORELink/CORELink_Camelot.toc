@@ -23,6 +23,7 @@ Members.lua
 News.lua
 NewsSync.lua
 NewsAck.lua
+NewsMac.lua
 NewsLink.lua
 NewsUI.lua
 NewsEdit.lua

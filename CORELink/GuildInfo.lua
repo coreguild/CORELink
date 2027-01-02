@@ -1,6 +1,6 @@
 -- CORELink/GuildInfo.lua: the shared configuration line in Guild Info.
--- "CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [news=TAG,TAG] [guilds=a, b]"
--- is written by the guild master (by hand: addons cannot write Guild Info) and read by every member's client.
+-- "CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]" is written by the
+-- guild master (by hand: addons cannot write Guild Info) and read by every member's client.
 -- Provides NS.ReadGuildInfo, NS.Publish, NS.ShowCopyBox, NS.BuildLine.
 local _, NS = ...
 local Print, Debug, Configured, Clean = NS.Print, NS.Debug, NS.Configured, NS.Clean
@@ -14,7 +14,6 @@ function NS.BuildLine()
     .. " " .. (hasTag and db.tag or "-") .. " " .. (db.officerRank or 1)
     .. (db.club and (" club=" .. db.club) or "")
     .. (db.echo and " echo=on" or "")
-    .. ((db.newsFrom and #db.newsFrom > 0) and (" news=" .. table.concat(db.newsFrom, ",")) or "")
     .. ((db.guilds and #db.guilds > 0) and (" guilds=" .. table.concat(db.guilds, ", ")) or "")
 end
 
@@ -124,10 +123,6 @@ function NS.ReadGuildInfo(force)
   db.officerRank = tonumber(orank) or 1
   db.guilds, line = TakeGuildList(line)
   db.echo = ReadFlag(line:match("[%s]echo=(%w+)"))
-  db.newsFrom = {}          -- the guilds (by tag) whose announcements this guild shows: news=TAG,TAG
-  for from in (line:match("[%s]news=([^%s]+)") or ""):gmatch("[^,]+") do
-    if #db.newsFrom < 20 then db.newsFrom[#db.newsFrom + 1] = Clean(from):sub(1, 8) end
-  end
   local club = line:match("[%s]club=([^%s]+)")
   if club ~= db.club then
     db.club, db.clubId = club, nil          -- the id is resolved from the token when first needed
