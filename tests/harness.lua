@@ -1920,19 +1920,20 @@ else
 
   -- announcements for linked guilds: the check value
   local function hex(bytes) return (bytes:gsub(".", function(c) return string.format("%02x", c:byte()) end)) end
-  check("linked news: SHA-256 and HMAC-SHA-256 give the published answers", hex(NS.Sha256("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and hex(NS.Sha256(("a"):rep(200))) == "c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5" and NS.Hmac("Jefe", "what do ya want for nothing?") == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+  check("linked news: SHA-256 and HMAC-SHA-256 give the published answers", NS.Sha256 ~= nil and hex(NS.Sha256("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and hex(NS.Sha256(("a"):rep(200))) == "c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5" and NS.Hmac("Jefe", "what do ya want for nothing?") == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
   CORELinkDB.channel, CORELinkDB.password = CORELinkDB.channel or "CORELink7100", CORELinkDB.password or "pw1"
   CORELinkDB.tag = CORELinkDB.tag or "MAIN"
-  local macNow, savedChannel, savedPassword = NS.NewsMac("x"), CORELinkDB.channel, CORELinkDB.password
-  CORELinkDB.channel = savedChannel:upper(); local macUpper = NS.NewsMac("x")
-  CORELinkDB.channel, CORELinkDB.password = savedChannel, "another"; local macOther = NS.NewsMac("x")
-  CORELinkDB.channel = nil; local macNone = NS.NewsMac("x")
+  local newsMac = NS.NewsMac or function() return "none" end   -- absent before this change: checks fail, not crash
+  local macNow, savedChannel, savedPassword = newsMac("x"), CORELinkDB.channel, CORELinkDB.password
+  CORELinkDB.channel = savedChannel:upper(); local macUpper = newsMac("x")
+  CORELinkDB.channel, CORELinkDB.password = savedChannel, "another"; local macOther = newsMac("x")
+  CORELinkDB.channel = nil; local macNone = newsMac("x")
   CORELinkDB.channel, CORELinkDB.password = savedChannel, savedPassword
   check("linked news: the check value depends on the link channel and password, not on the channel's capitals, and there is none without a channel", #macNow == 16 and macUpper == macNow and macOther ~= macNow and macNone == nil, tostring(macNow))
 
   -- announcements for linked guilds: the receiving side
   CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 3; CORELinkDB.enabled = true; advance(130)
-  local function mac(kind, name, text) return NS.NewsMac(kind .. "~" .. name .. "~" .. text) end
+  local function mac(kind, name, text) return newsMac(kind .. "~" .. name .. "~" .. text) end
   local function whisperMsg(text, who) H(nil, "CHAT_MSG_ADDON", "CORELink", text, "WHISPER", who) end
   local function from(kind, name, text, as) whisperMsg(kind .. "~" .. mac(kind, name, text) .. "~" .. text, as or (name .. "-Beta")) end
   local function wsent(since, prefix) local t = {} for _, w in ipairs(whisperSends(since, prefix)) do t[#t + 1] = w.target .. ">" .. w.text end return table.concat(t, " | ") end
