@@ -87,6 +87,7 @@ These commands change settings on your client. To share the settings with your g
 | `/cl channel <name>` | Changes the channel name on your client. |
 | `/cl password <password>` | Changes the channel password on your client. |
 | `/cl tag <tag>` | Changes the guild tag on your client. |
+| `/cl newsfrom <tag>,<tag>` | Sets the linked guilds whose announcements your guild shows (the `news=` part of the line). `/cl newsfrom none` clears it; without a tag it shows the current list. |
 | `/cl officerrank <n>` | Treats ranks 0 through `n` as officers when displaying chat. Rank 0 is the guild master. |
 | `/cl clear` | Clears the connection settings on your client. |
 

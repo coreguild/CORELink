@@ -1927,6 +1927,14 @@ else
   check("linked news: the guilds whose announcements we take are read from news= on the Guild Info line", table.concat(CORELinkDB.newsFrom or {}, "+") == "ALT+Trois+" .. myTag and NS.NewsFromAllowed("ALT") == true and NS.NewsFromAllowed("Quat") == false and NS.NewsFromAllowed(myTag) == false, table.concat(CORELinkDB.newsFrom or {}, "+"))
   myRank = 0; lastSetText = nil; slash("publish"); myRank = 3
   check("linked news: /cl publish keeps news= on the line", (lastSetText or ""):find(" echo=on news=ALT,Trois," .. myTag .. " guilds=Alt Guild, Trois", 1, true) ~= nil, lastSetText)
+  myRank = 0; lastSetText = nil
+  out = lines(function() slash("newsfrom ALT, Verylongtagname"); slash("publish") end)
+  check("linked news: /cl newsfrom sets the list and /cl publish puts it on the line", table.concat(CORELinkDB.newsFrom, "+") == "ALT+Verylong" and (lastSetText or ""):find(" news=ALT,Verylong guilds=", 1, true) ~= nil and out:find("shows announcements from: ALT, Verylong", 1, true) ~= nil, tostring(lastSetText))
+  slash("newsfrom none")
+  check("linked news: /cl newsfrom none clears it, and the report shows the list", #CORELinkDB.newsFrom == 0 and report():find(" from=none", 1, true) ~= nil)
+  myRank = 3; CORELinkDB.newsFrom = { "ALT", "Trois" }
+  out = lines(function() slash("newsfrom Quat") end)
+  check("linked news: only the guild master sets the list", table.concat(CORELinkDB.newsFrom, "+") == "ALT+Trois", out)
   CORELinkDB.peers["Zoe Alt"] = { tag = "ALT", realm = "?", seen = GetTime() }
   CORELinkDB.peers["Quin Quat"] = { tag = "Quat", realm = "?", seen = GetTime() }
   local wmark = #sentAddon
