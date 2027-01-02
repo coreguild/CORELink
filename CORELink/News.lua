@@ -64,6 +64,7 @@ function NS.NewsStore()
   end
   store.officers = store.officers or {}
   store.acked, store.acks, store.told = store.acked or {}, store.acks or {}, store.told or {}
+  store.ok = store.ok or {}                    -- id -> { copy =, by = }: approved by our officer (NewsApprove.lua)
   return store
 end
 
@@ -184,6 +185,7 @@ local function Prune(store)
     if (item.from and theirs or ours) > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
       store.items[item.id], store.read[item.id], store.reminded[item.id] = nil, nil, nil
       store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
+      store.ok[item.id] = nil
     end
   end
 end
@@ -219,18 +221,19 @@ function NS.NewsAccept(item, sender)
 end
 
 ---------------------------------------------------------------- reading
--- The announcements to show: not deleted, newest first.
+-- The announcements to show: not deleted, newest first. Another guild's shows once an officer of ours
+-- approved it; until then only officers see it (NewsApprove.lua).
 function NS.NewsList()
   local list = {}
   for _, item in ipairs(NS.NewsAll()) do
-    if not item.deleted then list[#list + 1] = item end
+    if not item.deleted and NS.NewsVisible(item) then list[#list + 1] = item end
   end
   return list
 end
 
 function NS.NewsIsUnread(item)
   local store = NS.NewsStore()
-  return store ~= nil and not item.deleted and (store.read[item.id] or 0) < item.rev
+  return store ~= nil and not item.deleted and (store.read[item.id] or 0) < item.rev and NS.NewsVisible(item)
 end
 
 function NS.NewsUnread()

@@ -135,6 +135,11 @@ local function BuildButtons(fr)
   b.count:SetPoint("LEFT", b.allRead, "RIGHT", 8, 0)
   b.ack = PanelButton(fr, "I have read this", 150, function() NS.NewsAcknowledge(news.selected) end)
   b.ack:SetPoint("BOTTOMLEFT", 262, 42)
+  b.approve = PanelButton(fr, "Approve for our guild", 170, function()
+    local ok, why = NS.NewsApprove(news.selected)
+    if not ok then NS.Print(why) end
+  end)
+  b.approve:SetPoint("BOTTOMLEFT", 262, 42)
   b.acked = Text(fr, "GameFontDisableSmall", 300)
   b.acked:SetPoint("BOTTOMLEFT", 264, 48)
   return b
@@ -157,6 +162,7 @@ local function DrawList(list)
       local unread, wanted = NS.NewsIsUnread(item), NS.NewsNeedsAck(item)
       local colour = (unread or wanted or item.id == news.selected) and "|cffffffff" or "|cffb0b0b0"
       local mark = wanted and "|cffff4040! |r" or (unread and "|cffffd100* |r" or "  ")
+      if NS.NewsWaiting(item) then mark = "|cffffd100? |r" end
       row.title:SetText(mark .. colour .. item.title .. "|r")
       row.when:SetText(NS.NewsWhen(item.at, "%d %b"))
       if item.id == news.selected then row.button:LockHighlight() else row.button:UnlockHighlight() end
@@ -186,6 +192,9 @@ local function DrawReader(item, total)
       .. (item.from and ("From <" .. item.from .. ">. ") or "") .. "Posted by " .. item.author .. ", "
       .. NS.NewsWhen(item.at)
     if item.rev > 1 then meta = meta .. ". Edited by " .. item.by .. ", " .. NS.NewsWhen(item.mod) end
+    local approver = item.from and NS.NewsApproved(item)
+    if approver then meta = meta .. ". Approved by " .. approver end
+    if NS.NewsWaiting(item) then meta = "|cffffd100Waiting for approval: only officers see it.|r " .. meta end
   end
   r.meta:SetText(meta)
   r.body:SetText(item and (item.body .. NS.NewsAckText(item)) or "")
@@ -200,8 +209,11 @@ local function DrawButtons(item, total)
   b.delete:SetShown(officer and ours)
   b.delete:SetText(item and confirm == item.id and "Really delete?" or "Delete")
   local wanted = item ~= nil and NS.NewsNeedsAck(item)
+  local waiting = item ~= nil and NS.NewsWaiting(item)
   b.ack:SetShown(wanted)
-  b.acked:SetText(item and item.important and not wanted and "You confirmed that you read this." or "")
+  b.approve:SetShown(waiting and officer)
+  b.acked:SetText(item and item.important and not wanted and not waiting
+    and "You confirmed that you read this." or "")
   local unread = NS.NewsUnread()
   b.allRead:SetShown(unread > 0)
   b.count:SetText(unread > 0 and (unread .. " unread of " .. total) or (total .. " announcements"))

@@ -1956,8 +1956,37 @@ else
   local foreign = item("ab120001", 1, "Ann Alt", "From the other guild", "Hello neighbours.", { from = "ALT", important = true })
   carry(foreign, "Zoe Alt"); advance(8)
   local got = store().items.ab120001
-  check("linked news: the announcement a linked guild's peer carries is taken, though its author is not on our roster", got ~= nil and got.from == "ALT" and got.by == "Ann Alt" and NS.NewsIsUnread(got) and NS.NewsNeedsAck(got) and titles() == "From the other guild", titles())
+  check("linked news: the announcement a linked guild's peer carries is taken, though its author is not on our roster", got ~= nil and got.from == "ALT" and got.by == "Ann Alt", titles())
+  check("approval: a member does not see another guild's announcement before an officer approved it", NS.NewsWaiting and NS.NewsWaiting(got) and titles() == "" and not NS.NewsIsUnread(got) and not NS.NewsNeedsAck(got) and NS.NewsUnread() == 0, titles())
   check("linked news: and handed to our own guild, marked with where it came from", #guildSends(amark, "NEWSITEM~ab120001~1~") == 1 and guildSends(amark, "NEWSITEM~ab120001~1~")[1]:find("~I@ALT~From the other guild~", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSITEM~"), " | "))
+  local function copyOf(key) local it = store().items[key]; return key .. "." .. it.rev .. "." .. (it.mod - it.at) end
+  local approve = NS.NewsApprove or function() return false, "" end   -- absent before this change
+  local okAsk = NS.NewsOkAsk or function() end
+  check("approval: a member cannot approve", approve("ab120001") == false and titles() == "")
+  guildMsg("NEWSOK~Dora~" .. copyOf("ab120001"), "Dora-Beta"); guildMsg("NEWSOK~Bob~ab120001.7.7", "Bob-Beta")
+  check("approval: one naming someone who is not an officer, or another copy, shows nothing", titles() == "", titles())
+  amark = #sentAddon; okAsk(); okAsk(); advance(5)
+  check("approval: a client holding a waiting announcement asks the guild about it, once", #guildSends(amark, "NEWSOKQ~" .. copyOf("ab120001")) == 1, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  out = lines(function() guildMsg("NEWSOK~Bob~" .. copyOf("ab120001"), "Dora-Beta"); advance(12) end)
+  check("approval: once an officer approved it, also when a guildmate hands the approval on, members see it as a new announcement", titles() == "From the other guild" and NS.NewsIsUnread(got) and NS.NewsNeedsAck(got) and NS.NewsApproved(got) == "Bob" and out:find("From the other guild", 1, true) ~= nil, titles() .. " / " .. out)
+  amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120001"), "Cara-Beta"); advance(8)
+  check("approval: asked by a guildmate, we say the approval we know", #guildSends(amark, "NEWSOK~Bob~" .. copyOf("ab120001")) == 1, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120001"), "Cara-Beta"); guildMsg("NEWSOK~Bob~" .. copyOf("ab120001"), "Dora-Beta"); advance(8)
+  check("approval: but not when another guildmate already answered", #guildSends(amark, "NEWSOK~") == 0, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  carry(item("ab120020", 1, "Ann Alt", "Needs our officer", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  myRank = 1
+  check("approval: an officer sees what waits", titles():find("Needs our officer", 1, true) ~= nil and NS.NewsWaiting and NS.NewsWaiting(store().items.ab120020), titles())
+  amark = #sentAddon
+  local approved = approve("ab120020"); advance(5)
+  check("approval: an officer approves it, and tells the guild which copy", approved == true and #guildSends(amark, "NEWSOK~" .. me .. "~" .. copyOf("ab120020")) == 1 and NS.NewsApproved(store().items.ab120020) == me, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  myRank = 3
+  local seenApproved = titles():find("Needs our officer", 1, true) ~= nil
+  carry(item("ab120020", 2, "Ann Alt", "Needs our officer, edited", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  check("approval: an edit made in the other guild waits for approval again", seenApproved and store().items.ab120020.rev == 2 and titles():find("Needs our officer", 1, true) == nil, titles())
+  guildMsg("NEWSOK~Bob~" .. copyOf("ab120020"), "Bob-Beta")
+  check("approval: and shows when that copy is approved", titles():find("Needs our officer, edited", 1, true) ~= nil, titles())
   carry(item("ab120005", 1, "Ann Alt", "Claims another guild", "x", { from = "Trois" }), "Zoe Alt")
   carry(item("ab120006", 1, "Ann Alt", "From nowhere", "x"), "Zoe Alt")
   carry(item("ab120007", 1, "Ann Alt", "Claims to be ours", "x", { from = myTag }), "Zoe Alt")

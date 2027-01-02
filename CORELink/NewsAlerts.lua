@@ -199,6 +199,7 @@ function NS.NewsLogin()
   C_Timer.After(60, MaybePopup)
   NS.NewsAckLogin()
   C_Timer.After(30, NS.NewsLinkSoon)          -- the courier offers what it has soon after login too
+  C_Timer.After(45, NS.NewsOkAsk)             -- was another guild's announcement approved while we were away?
 end
 
 function NS.NewsSummary()

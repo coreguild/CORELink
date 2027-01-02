@@ -25,6 +25,7 @@ NewsSync.lua
 NewsAck.lua
 NewsMac.lua
 NewsLink.lua
+NewsApprove.lua
 NewsUI.lua
 NewsEdit.lua
 NewsAlerts.lua

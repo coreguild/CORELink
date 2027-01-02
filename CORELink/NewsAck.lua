@@ -53,6 +53,7 @@ end
 function NS.NewsNeedsAck(item)
   local store = NS.NewsStore()
   return store ~= nil and item.important == true and not item.deleted and store.acked[item.id] ~= Copy(item)
+    and not NS.NewsWaiting(item)
 end
 
 -- Announcements that still want something from the player: unread, or important and not confirmed.
