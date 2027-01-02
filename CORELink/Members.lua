@@ -6,7 +6,9 @@
 -- on the link or answered a hello. A name only gossiped to us (DIR) is not known. Members who are not known,
 -- and peers not heard lately or known by tag only, are greeted, so the next run has what their addon answers.
 -- A player without the addon stays under "guild not known".
--- Provides the members command.
+-- NS.FindPeers does the same without a word in chat: the courier uses it to find someone in each linked guild
+-- to offer announcements to (NewsLink.lua).
+-- Provides the members command, NS.FindPeers.
 local _, NS = ...
 local Print, Debug = NS.Print, NS.Debug
 local WAIT = 1.5              -- seconds to collect the list, which can arrive in more than one event
@@ -91,6 +93,12 @@ local function Finish()
   for name in pairs(req.names) do names[#names + 1] = name end
   table.sort(names)
   Debug("members: %d name(s) in %d list event(s)", #names, req.events)
+  if req.quiet then
+    local _, _, _, greet = Group(names)
+    local sent = Greet(greet)
+    Debug("members: greeted %d of %d to learn their guild", sent, #greet)
+    return
+  end
   NS.replyFrame = req.frame
   local ok, err = pcall(Show, req, names)
   NS.replyFrame = nil
@@ -109,6 +117,18 @@ NS.events.CHAT_MSG_CHANNEL_LIST = function(text, _, _, channelString, _, _, _, _
     local name = raw:match("^%s*%p*(.-)%s*$")
     if name ~= "" then pending.names[Ambiguate and Ambiguate(name, "none") or name] = true end
   end
+end
+
+-- Learn who is in the link channel and greet the members whose guild is not known or not fresh, silently.
+-- At most once in ten minutes. Nothing happens outside the link channel or while /cl members is waiting.
+local foundAt = -1000
+function NS.FindPeers()
+  local id = NS.ChannelId()
+  if not id or not ListChannelByName or pending or GetTime() - foundAt < 600 then return end
+  foundAt = GetTime()
+  pending = { names = {}, events = 0, channel = NS.db.channel, quiet = true }
+  C_Timer.After(WAIT, Finish)
+  if not pcall(ListChannelByName, id) then pending = nil end
 end
 
 NS.commands.members = function()

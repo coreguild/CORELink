@@ -1,6 +1,7 @@
 -- CORELink/NewsLink.lua: announcements for the linked guilds.
 -- An officer can mark an announcement for the linked guilds too (item.wide). The guild's courier offers those
--- to one peer of every other guild by addon whisper; the peer asks for the ones its guild lacks, takes them,
+-- to one peer of every other guild by addon whisper (greeting the link channel's members first, to know who
+-- is in which guild); the peer asks for the ones its guild lacks, takes them,
 -- and hands them to its own guild as NEWSITEM, where the usual sync spreads them. In the receiving guild the
 -- announcement carries the tag of the guild it came from (item.from) and is taken only if that tag is on the
 -- guild's own list, news=TAG,TAG on the CORELink line of Guild Info: each guild decides whose announcements
@@ -73,6 +74,7 @@ function NS.NewsLinkOffer()
   for tag, key in pairs(NS.BestPeers(NS.GetTag())) do
     if told[tag] ~= all then
       offered[key] = { at = now, tag = tag, all = all, left = #lists }
+      NS.Hello(key)                            -- our card first: a peer answers only a guild it knows us by
       for _, list in ipairs(lists) do
         NS.QueueWhisper(key, table.concat({ "NEWSWH", Proof(list), list }, SEP))
       end
@@ -81,9 +83,12 @@ function NS.NewsLinkOffer()
   end
 end
 
+-- Offer in fifteen seconds. Meanwhile the courier greets the members of the link channel it does not know,
+-- so that a guild nobody has spoken from yet has a peer by then.
 function NS.NewsLinkSoon()
   if soon then return end
   soon = true
+  if On() and NS.IsCourier() and #Wide() > 0 then NS.FindPeers() end
   C_Timer.After(15, NS.NewsLinkOffer)
 end
 
@@ -192,5 +197,5 @@ C_Timer.NewTicker(600, function()
   for key, p in pairs(partial) do
     if now - p.t > 60 then partial[key] = nil end
   end
-  NS.NewsLinkOffer()
+  NS.NewsLinkSoon()
 end)

@@ -1972,7 +1972,17 @@ else
   local plain = NS.NewsSubmit(nil, "Only for us", "x", "", "", false, false); advance(30)
   check("linked news: an ordinary announcement is not offered to other guilds", plain ~= nil and wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
   amark = #sentAddon
-  local wideId = NS.NewsSubmit(nil, "For everyone", "Cross-guild raid on Sunday.", "", "", false, true); advance(30)
+  local plainList, listCalls = ListChannelByName, 0
+  ListChannelByName = function() listCalls = listCalls + 1; H(nil, "CHAT_MSG_CHANNEL_LIST", "Zoe Alt, Newt Trois, Bob", "", "", "6. " .. CORELinkDB.channel, "", "", 0, 6, CORELinkDB.channel) end
+  local plainChannel = GetChannelName; GetChannelName = function() return 6 end
+  local wideBox = {}
+  out = lines(function() wideBox[1] = NS.NewsSubmit(nil, "For everyone", "Cross-guild raid on Sunday.", "", "", false, true); advance(30) end)
+  local wideId = wideBox[1]
+  ListChannelByName, GetChannelName = plainList, plainChannel
+  check("linked news: before offering, the courier quietly greets link channel members whose guild it does not know", listCalls == 1 and wsent(wmark, "HELLO~"):find("Newt Trois>HELLO~", 1, true) ~= nil and out:find("Newt", 1, true) == nil and out:find("greeted", 1, true) == nil, wsent(wmark, "HELLO~") .. " / " .. out)
+  local firstTo = {}
+  for _, w in ipairs(whisperSends(wmark, "")) do if w.target == "Zoe Alt" and not firstTo[1] and (w.text:find("^HELLO~") or w.text:find("^NEWSWH~")) then firstTo[1] = w.text end end
+  check("linked news: a peer is sent our card before the offer, so it knows which guild is asking", (firstTo[1] or ""):find("^HELLO~" .. myTag .. "~") ~= nil, firstTo[1])
   local offer = wideId .. ".1.0"
   local offers = wsent(wmark, "NEWSWH~")
   check("linked news: an announcement marked for linked guilds says so in its packet", store().items[wideId].wide == true and guildSends(amark, "NEWSITEM~" .. wideId)[1]:find("~W~For everyone~", 1, true) ~= nil)
