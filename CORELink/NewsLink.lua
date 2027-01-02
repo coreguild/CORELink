@@ -120,7 +120,7 @@ end
 local function SendItem(target, item)
   local copy = {}
   for k, v in pairs(item) do copy[k] = v end
-  copy.from, copy.wide = NS.GetTag(), nil
+  copy.from, copy.wide, copy.via, copy.direct = NS.GetTag(), nil, nil, nil
   local pieces = NS.NewsPieces(NS.NewsPack(copy))
   for i, piece in ipairs(pieces) do
     if #outbox < MAX_OUT then
@@ -191,6 +191,7 @@ end
 -- Every piece is here: take the announcement if it says it is from the whisperer's guild, and give it to ours.
 local function Complete(id, rev, payload, sender, tag)
   local item = NS.NewsUnpack(id, rev, payload)
+  if item then item.via, item.direct = NS.PeerName(sender), true end   -- who whispered it: the game vouches
   if not item or item.from ~= tag or not NS.NewsAccept(item, sender) then
     if CountKeys(refused) > 200 then wipe(refused) end
     if item and item.mod and item.at then refused[id .. "." .. rev .. "." .. (item.mod - item.at)] = true end

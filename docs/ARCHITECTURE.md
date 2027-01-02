@@ -289,6 +289,12 @@ announcement in front of this guild's members. It does not stop a guildmate with
 already forge the guild's own announcements. A forged edit or deletion from another linked guild can still
 hide an approved announcement until an officer approves again.
 
+To help the officer decide, the client that takes an announcement by whisper records the character that
+sent it (`item.via`; the game names a whisper's sender, so this is not the sender's claim) and hands it on
+inside the flags field of `NEWSITEM` as `@TAG Name`. Officers see "Delivered by Name"; on a client that got
+it from a guildmate the line adds "says a guildmate's client" (`item.direct` is set only where the whisper
+arrived, and is never sent).
+
 `NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS`, `NEWSOK`, `NEWSOKQ`, the whisper kinds `NEWSWH`, `NEWSWQ`, `NEWSWI`
 and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
 with the first release that carries them.

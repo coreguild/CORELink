@@ -153,6 +153,7 @@ function NS.NewsValid(item)
   if not NS.ValidName(item.author) or not NS.ValidName(item.by) then return false end
   local from = item.from
   if from ~= nil and (type(from) ~= "string" or #from > 8 or from == "" or NS.Clean(from) ~= from) then return false end
+  if item.via ~= nil and (not from or not NS.ValidName(item.via)) then return false end
   if item.deleted then return true end
   local title, body = item.title, item.body
   return type(title) == "string" and title ~= "" and #title <= NS.NEWS_TITLE_MAX

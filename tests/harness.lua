@@ -1958,7 +1958,8 @@ else
   local got = store().items.ab120001
   check("linked news: the announcement a linked guild's peer carries is taken, though its author is not on our roster", got ~= nil and got.from == "ALT" and got.by == "Ann Alt", titles())
   check("approval: a member does not see another guild's announcement before an officer approved it", NS.NewsWaiting and NS.NewsWaiting(got) and titles() == "" and not NS.NewsIsUnread(got) and not NS.NewsNeedsAck(got) and NS.NewsUnread() == 0, titles())
-  check("linked news: and handed to our own guild, marked with where it came from", #guildSends(amark, "NEWSITEM~ab120001~1~") == 1 and guildSends(amark, "NEWSITEM~ab120001~1~")[1]:find("~I@ALT~From the other guild~", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSITEM~"), " | "))
+  check("linked news: and handed to our own guild, marked with where it came from", #guildSends(amark, "NEWSITEM~ab120001~1~") == 1 and guildSends(amark, "NEWSITEM~ab120001~1~")[1]:find("~I@ALT Zoe Alt~From the other guild~", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSITEM~"), " | "))
+  check("delivered by: the client that took the whisper records who sent it, as the game named them", got.via == "Zoe Alt" and got.direct == true, tostring(got.via))
   local function copyOf(key) local it = store().items[key]; return key .. "." .. it.rev .. "." .. (it.mod - it.at) end
   local approve = NS.NewsApprove or function() return false, "" end   -- absent before this change
   local okAsk = NS.NewsOkAsk or function() end
@@ -2024,6 +2025,9 @@ else
   local oursKept, theirsKept = 0, 0
   for _, it in pairs(store().items) do if it.from then theirsKept = theirsKept + 1 else oursKept = oursKept + 1 end end
   check("linked news: other guilds' announcements are counted apart, and do not push out our own", theirsKept == 20 and oursKept == 1 and store().items.ab12000c ~= nil, theirsKept .. " " .. oursKept)
+  carry(item("ab120030", 1, "Ann Alt", "Names another carrier", "x", { from = "ALT", via = "Quin Quat", at = GetServerTime(), mod = GetServerTime() }), "Zoe Alt")
+  deliver(item("ab120031", 1, "Ann Alt", "Handed on with its carrier", "x", { from = "ALT", via = "Zoe Alt", at = GetServerTime(), mod = GetServerTime() }), "Dora-Beta")
+  check("delivered by: a carrier named inside the whisper is not believed, and a guildmate's word is kept as such", store().items.ab120030 ~= nil and store().items.ab120030.via == "Zoe Alt" and store().items.ab120031 ~= nil and store().items.ab120031.via == "Zoe Alt" and store().items.ab120031.direct == nil, tostring(store().items.ab120030 and store().items.ab120030.via))
   NS.NewsMarkAllRead()
 
   -- announcements for linked guilds: the sending side

@@ -192,6 +192,9 @@ local function DrawReader(item, total)
       .. (item.from and ("From <" .. item.from .. ">. ") or "") .. "Posted by " .. item.author .. ", "
       .. NS.NewsWhen(item.at)
     if item.rev > 1 then meta = meta .. ". Edited by " .. item.by .. ", " .. NS.NewsWhen(item.mod) end
+    if item.via and NS.NewsCanPost() then       -- for the officer who decides: the character that carried it
+      meta = meta .. ". Delivered by " .. item.via .. (item.direct and "" or ", says a guildmate's client")
+    end
     local approver = item.from and NS.NewsApproved(item)
     if approver then meta = meta .. ". Approved by " .. approver end
     if NS.NewsWaiting(item) then meta = "|cffffd100Waiting for approval: only officers see it.|r " .. meta end

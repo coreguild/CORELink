@@ -3,7 +3,8 @@
 --   NEWSITEM~id~rev~part~parts~<piece>     one piece of an announcement; the pieces joined are
 --                                          author~by~at~mod~event~flags~title~body (body: \n and \\ escaped;
 --                                          flags: D deleted, I important, W for linked
---                                          guilds too, then @TAG in a guild that received it from TAG)
+--                                          guilds too, then "@TAG" or "@TAG Name" in a guild that
+--                                          received it from TAG, whispered across by Name)
 --   NEWSHAVE~floor~ceil~id.rev.age,...     what the sender holds, newest first. age is mod - at, which tells
 --                                          two copies with the same rev apart. A list too long for one message
 --                                          is sent as several, each covering the announcements dated after
@@ -40,7 +41,7 @@ end
 function NS.NewsPack(item)
   return table.concat({ item.author, item.by, item.at, item.mod, item.event or "",
     (item.deleted and "D" or "") .. (item.important and "I" or "") .. (item.wide and "W" or "")
-      .. (item.from and ("@" .. item.from) or ""),
+      .. (item.from and ("@" .. item.from .. (item.via and (" " .. item.via) or "")) or ""),
     item.title or "", Escape(item.body or "") }, SEP)
 end
 
@@ -49,13 +50,15 @@ function NS.NewsUnpack(id, rev, payload)
   local author, by, at, mod, event, flags, title, body = NS.Split(payload, 8)
   if not body then return nil end
   local letters, from = flags:match("^(%u*)(.*)$")
-  if from ~= "" then from = from:match("^@(.+)$") end      -- nothing else may follow the letters
+  local via                                                 -- after the letters: nothing, @TAG or "@TAG Name"
+  if from ~= "" then from, via = from:match("^@(%S+) ?(.*)$") end
   if not from then return nil end
   local deleted = letters:find("D", 1, true) ~= nil
   return { id = id, rev = rev, author = NS.CleanField(author), by = NS.CleanField(by),
     at = tonumber(at), mod = tonumber(mod), event = (not deleted) and tonumber(event) or nil,
     deleted = deleted or nil, important = (not deleted and letters:find("I", 1, true) ~= nil) or nil,
     wide = letters:find("W", 1, true) ~= nil or nil, from = from ~= "" and from or nil,
+    via = (via and NS.ValidName(via)) and via or nil,
     title = deleted and "" or NS.NewsCleanTitle(title),
     body = deleted and "" or NS.NewsCleanBody(Unescape(body)) }
 end
