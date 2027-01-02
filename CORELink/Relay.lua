@@ -133,9 +133,9 @@ local function Distrust(id, kind, via, from, tag, author, msg, why)
   if nLogged >= 50 then logged, nLogged = {}, 0 end
   logged[id], nLogged = true, nLogged + 1
   if kind == "forged" then
-    Debug("packet %s via channel names %s as author but %s posted it", id, Safe(author), Safe(from))
+    NS.DebugOfficer("packet %s via channel names %s as author but %s posted it", id, Safe(author), Safe(from))
   else
-    Debug("dropped packet %s via %s, delivered by %s: %s", id, via, Safe(from), why)
+    NS.DebugOfficer("dropped packet %s via %s, delivered by %s: %s", id, via, Safe(from), why)
   end
 end
 

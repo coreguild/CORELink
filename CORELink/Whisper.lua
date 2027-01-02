@@ -227,7 +227,7 @@ NS.whisperPackets.WB = function(rest, sender)
   local tag = rest:match("^CL%d+" .. SEP .. "%x+" .. SEP .. "([^" .. SEP .. "]+)")
   tag = tag and NS.CleanTag(tag)             -- as ShowPacket files it under NS.heard
   if NS.IsGuildmate(Ambiguate(sender, "none")) then   -- a courier carries to other guilds, never to its own
-    Debug("dropped a carried line from %s: they are in our own guild", sender)
+    NS.DebugOfficer("dropped a carried line from %s: they are in our own guild", sender)
     NoteGuildmateCarry(rest, sender)
     return
   end

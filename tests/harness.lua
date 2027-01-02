@@ -493,6 +493,8 @@ do
   out = lines(function() channelLine("CL4~5e0000f0~ALT~Fake Name~PRIEST~~~member sees", "Mallory") end)
   check("a member's client keeps no line it did not believe and raises no alarm", CORELinkDB.suspects == nil
     and out:find("FORGERY", 1, true) == nil, out)
+  check("a member's log says nothing about the line not believed, though the line was shown",
+    report():find("5e0000f0 via channel names", 1, true) == nil and report():find("showing packet 5e0000f0", 1, true) ~= nil)
   CORELinkDB.watchSuspects = nil
   myRank = 1
   check("an officer's help line names /cl suspects", lines(function() slash("") end):find("suspects", 1, true) ~= nil)
