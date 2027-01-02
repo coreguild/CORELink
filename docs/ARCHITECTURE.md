@@ -50,7 +50,7 @@ as `NS.Name()` when called.
 | `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
 | `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK`, `NEWSACKH` and `NEWSACKS` packets, and the names of who confirmed, which every client keeps and hands on. |
 | `NewsMac.lua` | HMAC-SHA-256 keyed with the link channel's name and password: the check value on what one guild's client whispers to another's about announcements. |
-| `NewsApprove.lua` | Another guild's announcement waits for an officer of this guild: who approved which copy, the `NEWSOK` and `NEWSOKQ` packets. |
+| `NewsApprove.lua` | Another guild's announcement waits for an officer of this guild: who approved which copy, the `NEWSOK`, `NEWSNO` and `NEWSOKQ` packets. |
 | `NewsLink.lua` | Announcements for linked guilds: the courier's offer by whisper (`NEWSWH`, `NEWSWQ`, `NEWSWI`), and what a peer takes and hands to its own guild. |
 | `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
 | `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
@@ -142,6 +142,7 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | guild | `NEWSACKH~id.rev.age.n.hash,...` | the sender holds `n` names of who confirmed the current copy of each important announcement; `hash` is of those names, sorted |
 | guild | `NEWSACKS~id~rev.age~name,name,...` | names the sender holds of who confirmed that copy |
 | guild | `NEWSOK~officer~id.rev.age,...` | that officer approved these copies of another guild's announcements for this guild |
+| guild | `NEWSNO~officer~id.rev.age,...` | that officer rejected these copies: nobody in this guild sees them |
 | guild | `NEWSOKQ~id.rev.age,...` | the sender holds these copies unapproved and asks who knows of an approval |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
@@ -286,7 +287,13 @@ minutes; a client that knows the approval answers with `NEWSOK` after one to fiv
 answered first. When an approval makes a held copy visible, the client treats the announcement as newly
 arrived.
 
-An approval is believed when the officer it names is an officer on the roster, whoever hands it on, the same
+An officer can also reject a copy, waiting or already approved (`NEWSNO`, `store.ok[id].no`). A rejected
+copy shows to nobody in the guild, officers included, and stays stored so it is not fetched again. A
+rejection is final for its copy: it replaces an approval and an approval never replaces it; a client that
+hears `NEWSOK` for a copy it knows as rejected answers `NEWSNO`. A copy edited in the other guild waits for
+a decision again.
+
+An approval or rejection is believed when the officer it names is an officer on the roster, whoever hands it on, the same
 rule as for the guild's own announcements. So approval stops members of other linked guilds from putting an
 announcement in front of this guild's members. It does not stop a guildmate with a changed client, who could
 already forge the guild's own announcements. A forged edit or deletion from another linked guild can still
@@ -298,7 +305,7 @@ inside the flags field of `NEWSITEM` as `@TAG Name`. Officers see "Delivered by 
 it from a guildmate the line adds "says a guildmate's client" (`item.direct` is set only where the whisper
 arrived, and is never sent).
 
-`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS`, `NEWSOK`, `NEWSOKQ`, the whisper kinds `NEWSWH`, `NEWSWQ`, `NEWSWI`
+`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS`, `NEWSOK`, `NEWSNO`, `NEWSOKQ`, the whisper kinds `NEWSWH`, `NEWSWQ`, `NEWSWI`
 and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
 with the first release that carries them.
 

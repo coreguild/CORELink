@@ -1988,6 +1988,26 @@ else
   check("approval: an edit made in the other guild waits for approval again", seenApproved and store().items.ab120020.rev == 2 and titles():find("Needs our officer", 1, true) == nil, titles())
   guildMsg("NEWSOK~Bob~" .. copyOf("ab120020"), "Bob-Beta")
   check("approval: and shows when that copy is approved", titles():find("Needs our officer, edited", 1, true) ~= nil, titles())
+  local reject = NS.NewsReject or function() return false end   -- absent before this change
+  carry(item("ab120021", 1, "Ann Alt", "Not for us", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  check("reject: a member cannot reject", reject("ab120021") == false)
+  myRank = 1; amark = #sentAddon
+  local rejected = reject("ab120021"); advance(5)
+  check("reject: an officer rejects a waiting announcement, tells the guild, and no longer sees it", rejected == true and #guildSends(amark, "NEWSNO~" .. me .. "~" .. copyOf("ab120021")) == 1 and titles():find("Not for us", 1, true) == nil and store().items.ab120021 ~= nil, table.concat(guildSends(amark, "NEWSNO"), " | "))
+  guildMsg("NEWSOK~Bob~" .. copyOf("ab120021"), "Bob-Beta"); amark = #sentAddon; advance(8)
+  check("reject: an approval does not bring it back, and whoever says it approved is told it was rejected", titles():find("Not for us", 1, true) == nil and #guildSends(amark, "NEWSNO~" .. me .. "~" .. copyOf("ab120021")) == 1, table.concat(guildSends(amark, "NEWSNO"), " | "))
+  myRank = 3
+  guildMsg("NEWSNO~Dora~" .. copyOf("ab120020"), "Dora-Beta")
+  local stillThere = titles():find("Needs our officer, edited", 1, true) ~= nil
+  guildMsg("NEWSNO~Bob~" .. copyOf("ab120020"), "Dora-Beta")
+  check("reject: an officer's rejection takes back an approval for every member; one naming a non-officer does nothing", stillThere and titles():find("Needs our officer, edited", 1, true) == nil, titles())
+  advance(2); amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120020"), "Cara-Beta"); advance(8)
+  check("reject: asked about a copy we know as rejected, we say so", #guildSends(amark, "NEWSNO~Bob~" .. copyOf("ab120020")) == 1 and #guildSends(amark, "NEWSOK~") == 0, table.concat(guildSends(amark, "NEWS"), " | "))
+  carry(item("ab120021", 2, "Ann Alt", "Not for us, rewritten", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  myRank = 1
+  check("reject: a rewritten copy waits for a decision again", titles():find("Not for us, rewritten", 1, true) ~= nil and NS.NewsWaiting and NS.NewsWaiting(store().items.ab120021), titles())
+  myRank = 3
   carry(item("ab120005", 1, "Ann Alt", "Claims another guild", "x", { from = "Trois" }), "Zoe Alt")
   carry(item("ab120006", 1, "Ann Alt", "From nowhere", "x"), "Zoe Alt")
   carry(item("ab120007", 1, "Ann Alt", "Claims to be ours", "x", { from = myTag }), "Zoe Alt")
@@ -2039,7 +2059,9 @@ else
   NS.NewsMarkAllRead()
 
   -- announcements for linked guilds: the sending side
-  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 1; advance(400)   -- the guildmates' PRESENT is old: we are the courier
+  -- the guildmates' PRESENT is old: we are the courier. 460 and not 400: the ten-minute round of offers
+  -- (NewsLink.lua) must not fall between an offer and its answer in the checks below.
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 1; advance(460)
   CORELinkDB.peers["Zoe Alt"].seen = GetTime(); CORELinkDB.peers["Quin Quat"].seen = GetTime()
   amark = #sentAddon; wmark = #sentAddon
   local plain = NS.NewsSubmit(nil, "Only for us", "x", "", "", false, false); advance(30)
@@ -2049,6 +2071,7 @@ else
   ListChannelByName = function() listCalls = listCalls + 1; H(nil, "CHAT_MSG_CHANNEL_LIST", "Zoe Alt, Newt Trois, Bob", "", "", "6. " .. CORELinkDB.channel, "", "", 0, 6, CORELinkDB.channel) end
   local plainChannel = GetChannelName; GetChannelName = function() return 6 end
   local wideBox = {}
+  NS.ForgetHello("Zoe Alt")               -- a card sent in the last ten minutes is not sent again
   out = lines(function() wideBox[1] = NS.NewsSubmit(nil, "For everyone", "Cross-guild raid on Sunday.", "", "", false, true); advance(30) end)
   local wideId = wideBox[1]
   ListChannelByName, GetChannelName = plainList, plainChannel

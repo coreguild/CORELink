@@ -10,6 +10,7 @@ local ROWS = 12
 local ui                    -- the widgets, built the first time the window opens
 local offset = 0            -- first list row shown, minus one
 local confirm               -- id of the announcement whose Delete was clicked once
+local rejecting             -- id of the announcement whose Reject was clicked once
 
 function NS.NewsBackdrop(fr)
   if not fr.SetBackdrop then return end
@@ -140,7 +141,15 @@ local function BuildButtons(fr)
     if not ok then NS.Print(why) end
   end)
   b.approve:SetPoint("BOTTOMLEFT", 262, 42)
-  b.acked = Text(fr, "GameFontDisableSmall", 300)
+  b.reject = PanelButton(fr, "Reject", 120, function()
+    local id = news.selected
+    if rejecting ~= id then rejecting = id return NS.NewsRefreshWindow() end
+    rejecting = nil
+    local ok, why = NS.NewsReject(id)
+    if not ok then NS.Print(why) end
+  end)
+  b.reject:SetPoint("BOTTOMLEFT", 438, 42)
+  b.acked = Text(fr, "GameFontDisableSmall", 170)
   b.acked:SetPoint("BOTTOMLEFT", 264, 48)
   return b
 end
@@ -215,6 +224,8 @@ local function DrawButtons(item, total)
   local waiting = item ~= nil and NS.NewsWaiting(item)
   b.ack:SetShown(wanted)
   b.approve:SetShown(waiting and officer)
+  b.reject:SetShown(officer and item ~= nil and item.from ~= nil)   -- also after approval, to take it back
+  b.reject:SetText(item and rejecting == item.id and "Really reject?" or "Reject")
   b.acked:SetText(item and item.important and not wanted and not waiting
     and "You confirmed that you read this." or "")
   local unread = NS.NewsUnread()
