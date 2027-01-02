@@ -87,6 +87,12 @@ function NS.Debug(fmt, ...)
   if NS.db and NS.db.debug then NS.Print("|cff999999debug|r " .. text) end
 end
 
+-- A log line about a line we did not believe. Officers only: a member's log, and so their /cl report and
+-- their /cl debug on, says nothing about who was caught.
+function NS.DebugOfficer(...)
+  if NS.IsOfficer and NS.IsOfficer(NS.MyName()) then NS.Debug(...) end
+end
+
 function NS.Version()
   local v
   if C_AddOns and C_AddOns.GetAddOnMetadata then v = C_AddOns.GetAddOnMetadata(NS.ADDON, "Version")

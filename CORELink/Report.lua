@@ -61,11 +61,17 @@ local function EchoSummary()
   return string.format("echo %s me=%s sent=%d hidden=%d", OnOff(db.echo), OnOff(db.echoer ~= false), s.sent, s.hidden)
 end
 
+-- Officers only: a member's report says nothing about lines not believed.
+local function Suspects()
+  local sum = NS.SuspectSummary()
+  return sum and (" | suspects " .. sum) or ""
+end
+
 local function BuildReport()
   local db, newer = NS.db, NS.relayStats.newerProto
   return table.concat({
     "CORELink " .. NS.VersionText() .. (NS.newest and (" (newer seen: " .. NS.newest .. ")") or ""),
-    "proto " .. NS.PROTO .. (newer and " (a linked guild sent a newer one)" or ""),
+    "proto " .. NS.PROTO .. (newer and " (a linked guild sent a newer one)" or "") .. Suspects(),
     db.enabled and "enabled" or "disabled",
     Configured() and ("channel " .. db.channel .. " id " .. tostring(NS.ChannelId() or "not joined"))
       or "not configured",

@@ -20,6 +20,7 @@ Hooks.lua
 Events.lua
 Report.lua
 Members.lua
+Suspects.lua
 News.lua
 NewsSync.lua
 NewsAck.lua

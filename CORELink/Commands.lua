@@ -13,6 +13,9 @@ local GM_ONLY = {
   officerrank = true, clear = true,
 }
 
+-- Shown in the help line to officers only; the command itself refuses a member (Suspects.lua).
+local OFFICER_ONLY = { suspects = true }
+
 local function IsGM()
   local _, _, rankIndex = GetGuildInfo("player")
   return rankIndex == 0
@@ -21,7 +24,10 @@ end
 -- "/cl a | b | c" built from the command table, so it cannot drift from the commands that exist.
 local function HelpLine(gm)
   local names = {}
-  for name in pairs(commands) do if gm or not GM_ONLY[name] then names[#names + 1] = name end end
+  local officer = NS.IsOfficer(NS.MyName())
+  for name in pairs(commands) do
+    if (gm or not GM_ONLY[name]) and (officer or not OFFICER_ONLY[name]) then names[#names + 1] = name end
+  end
   table.sort(names)
   return "/cl " .. table.concat(names, " | ")
 end
