@@ -57,7 +57,7 @@ Officers post announcements for their own guild. Everyone in the guild with CORE
 
 Officers (the guild master and every rank at or above the officer rank on the CORELink line) also see **New announcement**, **Edit** and **Delete** in the window. An announcement can carry an event date and time. Members see it at login on the day, and get a reminder 15 minutes before it starts. The 20 newest announcements are kept, for 90 days.
 
-An officer can tick **Important** in the editor. Members then have to click **I have read this**; until they do, the window opens at every login. Officers see in the window who confirmed, with their CORELink nickname if they set one, and who of the members seen with the addon has not. Members without CORELink cannot confirm and are not listed.
+An officer can tick **Important** in the editor. Members then have to click **I have read this**; until they do, the window opens at every login. Officers see in the window who confirmed, with their CORELink nickname if they set one, and who of the members seen with the addon has not. A `*` marks a name that another member's client passed on while the officer was offline. Members without CORELink cannot confirm and are not listed.
 
 ## Control Community mirroring
 

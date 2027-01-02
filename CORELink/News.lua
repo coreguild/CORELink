@@ -5,7 +5,7 @@
 -- Stored in CORENewsDB, shared by every character on the account and kept per guild:
 --   CORENewsDB.guilds[guild] = { items = { id -> item }, read = { id -> rev read }, reminded = { id -> event },
 --                                officers = { name -> { rank =, at = when the roster last showed them } },
---                                acked =, acks = (NewsAck.lua) }
+--                                acked =, acks =, told = (NewsAck.lua) }
 --   item = { id, rev, at, mod, author, by, title, body, event, important, deleted }
 -- rev counts edits; the higher rev wins everywhere. by is who made this rev and must be an officer on the
 -- reader's own roster, or one the roster showed in the last 30 days and does not show now (offline, on a client
@@ -49,7 +49,7 @@ function NS.NewsStore()
     CORENewsDB.guilds[guild] = store
   end
   store.officers = store.officers or {}
-  store.acked, store.acks = store.acked or {}, store.acks or {}
+  store.acked, store.acks, store.told = store.acked or {}, store.acks or {}, store.told or {}
   return store
 end
 
@@ -165,7 +165,7 @@ local function Prune(store)
   for i, item in ipairs(NS.NewsAll()) do
     if i > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
       store.items[item.id], store.read[item.id], store.reminded[item.id] = nil, nil, nil
-      store.acked[item.id], store.acks[item.id] = nil, nil
+      store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
     end
   end
 end
@@ -192,7 +192,8 @@ function NS.NewsAccept(item, sender)
   Prune(store)
   if store.items[item.id] ~= item then return false end
   if item.deleted then
-    store.read[item.id], store.reminded[item.id], store.acked[item.id], store.acks[item.id] = nil, nil, nil, nil
+    store.read[item.id], store.reminded[item.id] = nil, nil
+    store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
   end
   if NS.news.selected == item.id and item.deleted then NS.news.selected = nil end
   Changed()

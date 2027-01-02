@@ -204,23 +204,28 @@ until it is done, and an edit asks again. `store.acked[id]` holds the copy the a
 marks it read, and is sent even with the addon switched off.
 
 A client sends `NEWSACK` when its player confirms and 40 seconds after every login (so every character of
-the account is counted). The name is the sender the game reports. Every client keeps the names
-(`store.acks[id]`, at most 1000 per announcement, dropped with the announcement) and hands them on, so an
-officer who was offline learns them from whoever is online:
+the account is counted). The name is the sender the game reports; a client's own name gets on its list when
+its own message comes back from the guild channel. Every client keeps the names and hands them on, so an
+officer who was offline learns them from whoever is online. Names heard from the member's own client are in
+`store.acks[id]`, names a guildmate handed on in `store.told[id]`; each holds at most 1000 per announcement
+and is dropped with the announcement.
 
 * Ten seconds after that login step, and ten seconds after an important announcement reaches it, a client
   sends `NEWSACKH`: for each important announcement, how many names it holds for the current copy and a hash
   of them.
 * A client that hears a `NEWSACKH` entry different from its own, for a copy it holds, sends its names in
   `NEWSACKS` if it holds as many or more. It waits a random time first (longer the more addon users it has
-  seen), sends one message a second, leaves out every name anyone sent in the last two minutes, and mostly
-  stands back while a guildmate is sending.
-* If it holds fewer, it answers with its own `NEWSACKH` entry so that the other side sends, unless the names
-  arrived meanwhile or a guildmate holding the same names answered first.
-* A client that hears `NEWSACKS` keeps the names and then sends those it holds that nobody sent.
+  seen, at most about a minute), sends one message a second while its send queue is short, leaves out every
+  name anyone sent since that `NEWSACKH` arrived, and mostly stands back while a guildmate is sending.
+* If it holds fewer, it answers with its own `NEWSACKH` entry so that the other side sends, unless it holds
+  that many by then or a guildmate holding the same names answered first.
+* A client that hears `NEWSACKS` keeps the names and then sends those it holds that nobody sent since the
+  names started going by.
 
-A handed-on name is taken on the sender's word, like a handed-on announcement: a guildmate with a changed
-addon can name someone who did not confirm. Names travel as the game shows them to the client, the same way
+A handed-on name is taken on the sender's word, like a handed-on announcement: any guildmate can send one
+for someone who did not confirm, with a one-line script. So the officers' list marks handed-on names with
+`*`, and they are kept apart so that they cannot fill the table against names heard directly. A name must
+pass `NS.ValidName` on both paths, so every client counts the same names. Names travel as the game shows them to the client, the same way
 `by` does in `NEWSITEM`. Only officers are shown the list: who confirmed the current copy, and who of the
 guildmates seen with the addon this session has not. Members without the addon cannot confirm and cannot be
 listed.
