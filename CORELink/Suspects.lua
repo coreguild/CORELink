@@ -8,10 +8,14 @@
 -- whisper or a guild fan-out it is the client that passed it on, which may only be carrying someone else's lie.
 -- Packet ids are the sender's to choose, so entries are told apart by what they say, and one deliverer keeps at
 -- most PER_SENDER of them: nobody can push everyone else's entries out by sending many lines.
--- Provides NS.NoteSuspect.
+-- All of it is for officers (guild rank at or above the officer rank): a member's client keeps nothing, says
+-- nothing, and drops a list kept while the character was an officer.
+-- Provides NS.NoteSuspect, NS.SuspectSummary.
 local _, NS = ...
 
 local MAX, PER_SENDER = 100, 10
+
+local function Officer() return NS.IsOfficer(NS.MyName()) end
 
 -- Text anyone can write, kept short: a link keeps its shown words, colour codes go, nothing left can draw in
 -- chat, and a cut never splits a character.
@@ -63,7 +67,7 @@ end
 -- kept again; a deliverer's oldest entry makes room for their newest.
 function NS.NoteSuspect(s)
   local db = NS.db
-  if not db or type(s) ~= "table" then return end
+  if not db or type(s) ~= "table" or not Officer() then return end
   local e = {
     when = (date and date("%Y-%m-%d %H:%M:%S")) or "", kind = Short(s.kind, 20), via = Short(s.via, 10),
     from = Short(s.from, 60), tag = Short(s.tag, 12), author = Short(s.author, 60), text = Short(s.text, 80),
@@ -106,8 +110,10 @@ local function Names(list, kind)
 end
 
 -- One line for /cl report and the head of /cl suspects: "3: forged by Mallory x2; refused from Carol", or "none".
+-- nil for a member: their report has no such line.
 function NS.SuspectSummary()
   local db = NS.db
+  if not Officer() then return nil end
   if not db then return "none" end
   local list = List(db)
   if #list == 0 then return "none" end
@@ -121,6 +127,11 @@ local SHOW_IN_CHAT = 10
 
 NS.commands.suspects = function(arg)
   local db = NS.db
+  if not Officer() then
+    if IsInGuild() and GetGuildInfo("player") then db.suspects, db.watchSuspects = nil, nil end
+    NS.Print("only officers can use /cl suspects.")
+    return
+  end
   local word, value = arg:lower():match("^(%S*)%s*(%S*)")
   if word == "watch" then
     db.watchSuspects = value ~= "off"

@@ -279,6 +279,7 @@ check("a line from an addon user whose own copy never arrives is carried after t
 do
   local peers0 = report():match("peers=(%d+)")
   local at = #chatLines
+  myRank = 1   -- an officer: only officers keep and see the lines not believed
   channelLine("CL4~0badf0aa~ALT~Beau's Beard~PRIEST~OCaptain~Fancy~I am majestic", "Mallory")
   local got = chatLines[at + 1] and chatLines[at + 1].text or ""
   check("a channel packet naming someone else as author is shown under its real sender",
@@ -480,10 +481,27 @@ do
   check("/cl suspects shows only the last ten in chat when there are more", select(2, out:gsub("delivered by", "")) == 10, out)
   check("the summary names at most five, then says how many more", report():find("| suspects 100: refused from S100, S101, "
     .. "S102, S103, S104, +95 more |", 1, true) ~= nil, report())
+  -- a member sees none of it: no list, no report line, no command in the help, nothing kept, nothing said
+  myRank = 3
+  out = lines(function() slash("suspects") end)
+  check("/cl suspects refuses a member and shows no line", out:find("only officers", 1, true) ~= nil
+    and out:find("delivered by", 1, true) == nil, out)
+  check("a member who was an officer keeps no list", CORELinkDB.suspects == nil)
+  check("a member's report has no suspects line", report():find("suspects", 1, true) == nil, report())
+  check("a member's help line does not name /cl suspects", lines(function() slash("") end):find("suspects", 1, true) == nil)
+  CORELinkDB.watchSuspects = true
+  out = lines(function() channelLine("CL4~5e0000f0~ALT~Fake Name~PRIEST~~~member sees", "Mallory") end)
+  check("a member's client keeps no line it did not believe and raises no alarm", CORELinkDB.suspects == nil
+    and out:find("FORGERY", 1, true) == nil, out)
+  CORELinkDB.watchSuspects = nil
+  myRank = 1
+  check("an officer's help line names /cl suspects", lines(function() slash("") end):find("suspects", 1, true) ~= nil)
+  NS.NoteSuspect({ kind = "refused", via = "guild", from = "Last", author = "One", text = "x" })
   slash("suspects clear")
   check("/cl suspects clear empties the list", CORELinkDB.suspects == nil
     and lines(function() slash("suspects") end):find("no suspect lines recorded", 1, true) ~= nil
     and report():find("| suspects none |", 1, true) ~= nil)
+  myRank = 3
 end
 -- a quest link reaches each client with its own colour and level, so the author's packet id is not the id the
 -- courier computes from guild chat: the copy is recognised by what it says

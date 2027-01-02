@@ -46,7 +46,7 @@ as `NS.Name()` when called.
 | `Events.lua` | The event frame, saved variables, login, message dispatch, the housekeeping ticker, `StatusLine`. |
 | `Report.lua` | `/cl report`, `/cl guilds`, `/cl peers`. |
 | `Members.lua` | `/cl members`: the link channel's member list from the game, grouped by guild. |
-| `Suspects.lua` | `/cl suspects`: lines the relay did not believe, kept in the saved variables with who delivered them. |
+| `Suspects.lua` | `/cl suspects`, for officers only: lines the relay did not believe, kept in the saved variables with who delivered them. |
 | `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
 | `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
 | `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK`, `NEWSACKH` and `NEWSACKS` packets, and the names of who confirmed, which every client keeps and hands on. |
@@ -82,7 +82,7 @@ Defined in `Core.lua`, used everywhere:
 
 | Table | Key -> value | Why |
 |---|---|---|
-| `NS.db` | the saved variables (`CORELinkDB`, per character) | settings, nicknames, mutes, saved peers, the kept suspect list (up to 100 lines other players wrote); nil until ADDON_LOADED |
+| `NS.db` | the saved variables (`CORELinkDB`, per character) | settings, nicknames, mutes, saved peers, an officer's kept suspect list (up to 100 lines other players wrote); nil until ADDON_LOADED |
 | `NS.seen` | packet id -> time | a line already relayed, read, carried or fanned: do not do it again |
 | `NS.seenText` | `NS.TextKey` of a line -> time | the same line under another packet id (a quest link is written per viewer): not carried, not shown again |
 | `NS.pending` | packet id -> true | the courier's back-off is deciding whether to carry it |
