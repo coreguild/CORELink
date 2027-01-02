@@ -1,4 +1,5 @@
--- CORELink/NewsAlerts.lua: what tells the player there is news: the window at login when something is unread,
+-- CORELink/NewsAlerts.lua: what tells the player there is news: the window at login when something is unread
+-- or an important announcement is not confirmed,
 -- one chat line when an announcement arrives later, event reminders, the minimap button, and /corenews.
 -- Provides NS.NewsLogin, NS.NewsArrived, NS.NewsRefresh, NS.NewsShowButton, NS.NewsButton, NS.NewsSummary.
 local _, NS = ...
@@ -17,7 +18,7 @@ local poppedUp = false      -- the window opened by itself this login: once is e
 ---------------------------------------------------------------- the window at login
 -- Open the window by itself, once per login: closing it is an answer, and it does not come back.
 local function MaybePopup()
-  if poppedUp or not CORENewsDB or not CORENewsDB.popup or news.open or NS.NewsUnread() == 0 then return end
+  if poppedUp or not CORENewsDB or not CORENewsDB.popup or news.open or NS.NewsPending() == 0 then return end
   if InCombatLockdown and InCombatLockdown() then news.popupWaiting = true return end
   poppedUp = true
   news.popups = news.popups + 1
@@ -123,10 +124,10 @@ end
 
 local function ButtonTooltip(self)
   if not GameTooltip then return end
-  local unread = NS.NewsUnread()
+  local pending = NS.NewsPending()
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:SetText("CORE News")
-  GameTooltip:AddLine(unread > 0 and (unread .. " unread") or "Nothing unread", 1, 1, 1)
+  GameTooltip:AddLine(pending > 0 and (pending .. " to read or confirm") or "Nothing new", 1, 1, 1)
   GameTooltip:AddLine("Click to open. Drag to move.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
 end
@@ -168,8 +169,8 @@ function NS.NewsShowButton()
   end
   if not button then return end
   button:SetShown(wanted)
-  local unread = NS.NewsUnread()
-  badge:SetText(unread > 0 and unread or "")
+  local pending = NS.NewsPending()
+  badge:SetText(pending > 0 and pending or "")
 end
 
 -- The button must never break the feature it opens: an error building it is logged once and not retried.
@@ -196,6 +197,7 @@ function NS.NewsLogin()
   C_Timer.After(20, Upcoming)
   C_Timer.After(30, function() NS.NewsSendHave(true) end)   -- guildmates answer with what we lack
   C_Timer.After(60, MaybePopup)
+  NS.NewsAckLogin()
 end
 
 function NS.NewsSummary()

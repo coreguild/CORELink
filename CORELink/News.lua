@@ -4,8 +4,9 @@
 -- editor NewsEdit.lua, the login popup, reminders, minimap button and /corenews are NewsAlerts.lua.
 -- Stored in CORENewsDB, shared by every character on the account and kept per guild:
 --   CORENewsDB.guilds[guild] = { items = { id -> item }, read = { id -> rev read }, reminded = { id -> event },
---                                officers = { name -> { rank =, at = when the roster last showed them } } }
---   item = { id, rev, at, mod, author, by, title, body, event, deleted }
+--                                officers = { name -> { rank =, at = when the roster last showed them } },
+--                                acked =, acks =, told = (NewsAck.lua) }
+--   item = { id, rev, at, mod, author, by, title, body, event, important, deleted }
 -- rev counts edits; the higher rev wins everywhere. by is who made this rev and must be an officer on the
 -- reader's own roster, or one the roster showed in the last 30 days and does not show now (offline, on a client
 -- that lists only who is online), or the item is not taken. A deleted item stays as an empty marker so the
@@ -32,10 +33,22 @@ function NS.NewsNow()
 end
 local Now = NS.NewsNow
 
+-- A test build saved a confirmation as the revision number alone; it is "rev.age" now (NewsAck.lua).
+local function CopyOf(item, value)
+  if type(value) == "string" then return value end
+  return (item and value == item.rev) and (item.rev .. "." .. (item.mod - item.at)) or nil
+end
+
 function NS.LoadNews()
   CORENewsDB = CORENewsDB or {}
   CORENewsDB.guilds = CORENewsDB.guilds or {}
   if CORENewsDB.popup == nil then CORENewsDB.popup = true end
+  for _, store in pairs(CORENewsDB.guilds) do
+    for id, value in pairs(store.acked or {}) do store.acked[id] = CopyOf(store.items[id], value) end
+    for id, names in pairs(store.acks or {}) do
+      for name, value in pairs(names) do names[name] = CopyOf(store.items[id], value) end
+    end
+  end
 end
 
 -- This guild's announcements, or nil when not in a guild (or before the game says which).
@@ -48,6 +61,7 @@ function NS.NewsStore()
     CORENewsDB.guilds[guild] = store
   end
   store.officers = store.officers or {}
+  store.acked, store.acks, store.told = store.acked or {}, store.acks or {}, store.told or {}
   return store
 end
 
@@ -163,6 +177,7 @@ local function Prune(store)
   for i, item in ipairs(NS.NewsAll()) do
     if i > NS.NEWS_MAX_ITEMS or now - item.at > NS.NEWS_MAX_AGE then
       store.items[item.id], store.read[item.id], store.reminded[item.id] = nil, nil, nil
+      store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
     end
   end
 end
@@ -188,7 +203,10 @@ function NS.NewsAccept(item, sender)
   store.items[item.id] = item
   Prune(store)
   if store.items[item.id] ~= item then return false end
-  if item.deleted then store.read[item.id], store.reminded[item.id] = nil, nil end
+  if item.deleted then
+    store.read[item.id], store.reminded[item.id] = nil, nil
+    store.acked[item.id], store.acks[item.id], store.told[item.id] = nil, nil, nil
+  end
   if NS.news.selected == item.id and item.deleted then NS.news.selected = nil end
   Changed()
   return true
@@ -239,33 +257,37 @@ end
 
 local REFUSED = "only officers can change announcements (rank at or above the guild's officer rank)."
 
--- Store our own new revision, mark it read, and send it to the guild. Returns the id, or nil and why not.
+-- Store our own new revision, mark it read (and confirmed, if it is important), and send it to the guild.
+-- Returns the id, or nil and why not.
 local function Publish(item)
   if not NS.NewsAccept(item) then return nil, "the announcement could not be saved." end
   NS.NewsStore().read[item.id] = item.rev
   NS.NewsBroadcast(item)
+  if item.important then NS.NewsAcknowledge(item.id) end
   Changed()
   return item.id
 end
 
--- event: a time (seconds since 1970) for an announcement with a date, or nil.
-function NS.NewsPost(title, body, event)
+-- event: a time (seconds since 1970) for an announcement with a date, or nil. important: members must
+-- confirm they read it.
+function NS.NewsPost(title, body, event, important)
   if not NS.NewsCanPost() then return nil, REFUSED end
   title, body = NS.NewsCleanTitle(title), NS.NewsCleanBody(body)
   if title == "" then return nil, "an announcement needs a title." end
   local now, me = Now(), MyName()
   return Publish({ id = NS.Hash(me .. now .. title), rev = 1, at = now, mod = now, author = me, by = me,
-    title = title, body = body, event = event })
+    title = title, body = body, event = event, important = important and true or nil })
 end
 
-function NS.NewsEdit(id, title, body, event)
+function NS.NewsEdit(id, title, body, event, important)
   if not NS.NewsCanPost() then return nil, REFUSED end
   local old = NS.NewsStore().items[id]
   if not old or old.deleted then return nil, "that announcement no longer exists." end
   title, body = NS.NewsCleanTitle(title), NS.NewsCleanBody(body)
   if title == "" then return nil, "an announcement needs a title." end
   return Publish({ id = id, rev = old.rev + 1, at = old.at, mod = math.max(Now(), old.mod + 1),
-    author = old.author, by = MyName(), title = title, body = body, event = event })
+    author = old.author, by = MyName(), title = title, body = body, event = event,
+    important = important and true or nil })
 end
 
 function NS.NewsDelete(id)

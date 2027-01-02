@@ -1,7 +1,8 @@
 -- CORELink/NewsSync.lua: announcements on the guild addon channel.
 -- Two packet kinds, both new (a release that does not know them ignores them):
 --   NEWSITEM~id~rev~part~parts~<piece>     one piece of an announcement; the pieces joined are
---                                          author~by~at~mod~event~flags~title~body (body: \n and \\ escaped)
+--                                          author~by~at~mod~event~flags~title~body (body: \n and \\ escaped;
+--                                          flags: D deleted, I important)
 --   NEWSHAVE~floor~ceil~id.rev.age,...     what the sender holds, newest first. age is mod - at, which tells
 --                                          two copies with the same rev apart. A list too long for one message
 --                                          is sent as several, each covering the announcements dated after
@@ -11,7 +12,7 @@
 -- unless a guildmate just sent the same list. Whoever holds something the sender lacks sends it after a random
 -- wait, unless a guildmate began sending it meanwhile; whoever lacks something the sender holds answers with
 -- its own list. Messages leave one a second from a queue. Provides NS.NewsBroadcast, NS.NewsSendHave,
--- NS.NewsPack, NS.NewsUnpack, NS.NewsDigests, NS.NewsSyncCounts.
+-- NS.NewsPack, NS.NewsUnpack, NS.NewsDigests, NS.NewsSend, NS.NewsSyncCounts.
 local _, NS = ...
 local SEP, IsMe = NS.SEP, NS.IsMe
 
@@ -36,7 +37,8 @@ local function Unescape(s)
 end
 
 function NS.NewsPack(item)
-  return table.concat({ item.author, item.by, item.at, item.mod, item.event or "", item.deleted and "D" or "",
+  return table.concat({ item.author, item.by, item.at, item.mod, item.event or "",
+    (item.deleted and "D" or "") .. (item.important and "I" or ""),
     item.title or "", Escape(item.body or "") }, SEP)
 end
 
@@ -47,7 +49,8 @@ function NS.NewsUnpack(id, rev, payload)
   local deleted = flags:find("D", 1, true) ~= nil
   return { id = id, rev = rev, author = NS.CleanField(author), by = NS.CleanField(by),
     at = tonumber(at), mod = tonumber(mod), event = (not deleted) and tonumber(event) or nil,
-    deleted = deleted or nil, title = deleted and "" or NS.NewsCleanTitle(title),
+    deleted = deleted or nil, important = (not deleted and flags:find("I", 1, true) ~= nil) or nil,
+    title = deleted and "" or NS.NewsCleanTitle(title),
     body = deleted and "" or NS.NewsCleanBody(Unescape(body)) }
 end
 
@@ -83,6 +86,11 @@ local function Enqueue(item, auto, since)
     queue[#queue + 1] = { id = item.id, rev = item.rev, auto = auto, first = i == 1, since = since,
       text = table.concat({ "NEWSITEM", item.id, item.rev, i, #pieces, piece }, SEP) }
   end
+end
+
+-- Any other packet of the announcements (NewsAck.lua), through the same queue.
+function NS.NewsSend(text)
+  if #queue < MAX_QUEUE then queue[#queue + 1] = { text = text } end
 end
 
 -- Our own new revision: it replaces whatever older one was still waiting.
@@ -252,6 +260,7 @@ local function Complete(id, rev, payload, sender)
   end
   NS.news.taken = NS.news.taken + 1
   NS.Debug("news %s.%d from %s taken%s", id, rev, sender, item.deleted and " (a deletion)" or "")
+  if item.important and NS.NewsAckTell then NS.NewsAckTell() end   -- guildmates send who confirmed it
   if NS.NewsArrived then NS.NewsArrived(item) end
 end
 
