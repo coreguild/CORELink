@@ -2045,6 +2045,9 @@ else
   wmark = #sentAddon
   NS.NewsSubmit(wideId, "For everyone", "Moved to Monday.", "", "", false, false); advance(30)
   check("linked news: an edit is offered as the new copy, and stays for the linked guilds", store().items[wideId].wide == true and wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil and wsent(wmark, "NEWSWH~"):find("Zoe Alt>", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
+  for _, name in ipairs({ "Zoe Alt", "Quin Quat", "Quill Quat" }) do CORELinkDB.peers[name].seen = GetTime() end
+  wmark = #sentAddon; NS.NewsLogin(); advance(60)
+  check("linked news: the courier offers soon after login, not only at the ten-minute round", wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
   guildMsg("PRESENT~0.2.0-test", "Bob-Beta"); wmark = #sentAddon
   NS.NewsDelete(wideId); advance(30)
   check("linked news: only the courier offers", store().items[wideId].deleted == true and store().items[wideId].wide == true and #whisperSends(wmark, "NEWSWH~") == 0)

@@ -198,6 +198,7 @@ function NS.NewsLogin()
   C_Timer.After(30, function() NS.NewsSendHave(true) end)   -- guildmates answer with what we lack
   C_Timer.After(60, MaybePopup)
   NS.NewsAckLogin()
+  C_Timer.After(30, NS.NewsLinkSoon)          -- the courier offers what it has soon after login too
 end
 
 function NS.NewsSummary()
