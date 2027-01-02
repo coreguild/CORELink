@@ -20,7 +20,7 @@ local SEP, Debug = NS.SEP, NS.Debug
 local MAX_PARTS, MAX_PARTIAL, MAX_WANT = 12, 10, 20
 local OFFER_SECS = 300      -- how long an offer waits for its answer
 local ASK_AGAIN = 3600      -- a copy we asked for is not asked for again this soon (it may be too old for us)
-local offered = {}          -- whisper target -> { at =, tag =, all =, left = }: our offer, until answered
+local offered = {}          -- peer's name -> { at =, tag =, all =, left = }: our offer, until answered
 local told = {}             -- tag -> the offer that guild last answered with "nothing wanted"
 local asked = {}            -- id.rev.age -> when we asked a peer for it
 local partial = {}          -- sender~id~rev -> { n =, got =, parts =, t = } while pieces arrive
@@ -71,9 +71,10 @@ function NS.NewsLinkOffer()
   local lists = NS.NewsLists(Wide())
   if #lists == 0 then return end
   local all, now = table.concat(lists, ","), GetTime()
+  if not next(NS.BestPeers(NS.GetTag())) then Debug("news: nobody known in a linked guild to offer to") end
   for tag, key in pairs(NS.BestPeers(NS.GetTag())) do
     if told[tag] ~= all then
-      offered[key] = { at = now, tag = tag, all = all, left = #lists }
+      offered[NS.PeerName(key)] = { at = now, tag = tag, all = all, left = #lists }
       NS.Hello(key)                            -- our card first: a peer answers only a guild it knows us by
       for _, list in ipairs(lists) do
         NS.QueueWhisper(key, table.concat({ "NEWSWH", Proof(list), list }, SEP))
@@ -106,7 +107,8 @@ end
 -- NEWSWQ~id,id,...: the answer to our offer. Only someone we offered to in the last five minutes is sent
 -- anything, and only what was on offer.
 NS.whisperPackets.NEWSWQ = function(rest, sender)
-  local o, store = offered[sender], NS.NewsStore()
+  local who = NS.PeerName(sender)          -- a whisper's sender may carry a realm the saved peer does not
+  local o, store = offered[who], NS.NewsStore()
   if not o or not store or not On() or GetTime() - o.at > OFFER_SECS then return end
   local sent = 0
   for id in rest:gmatch("%x%x%x%x%x%x%x%x") do
@@ -119,16 +121,25 @@ NS.whisperPackets.NEWSWQ = function(rest, sender)
   Debug("news: %s <%s> wanted %d announcement(s)", NS.PeerName(sender), o.tag, sent)
   if sent > 0 then return end              -- offered again next time, to hear that it arrived
   o.left = o.left - 1
-  if o.left <= 0 then told[o.tag], offered[sender] = o.all, nil end
+  if o.left <= 0 then told[o.tag], offered[who] = o.all, nil end
 end
 
 ---------------------------------------------------------------- a peer receives
 -- The tag of the guild this whisperer is a known peer of, if our guild takes that guild's announcements.
 local function FromPeer(sender)
-  local p = NS.peers[sender]
+  local p, who = NS.peers[sender], NS.PeerName(sender)
+  if not p then                            -- saved with or without a realm; the whisper may differ
+    for key, peer in pairs(NS.peers) do
+      if peer.seen > 0 and NS.PeerName(key) == who then p = peer break end
+    end
+  end
   local tag = p and p.tag
-  if not tag or not On() or not NS.NewsStore() or not NS.NewsFromAllowed(tag) then return nil end
-  if NS.IsGuildmate(Ambiguate(sender, "none")) then return nil end
+  if not On() or not NS.NewsStore() or NS.IsGuildmate(Ambiguate(sender, "none")) then return nil end
+  if not tag or not NS.NewsFromAllowed(tag) then          -- /cl report shows why
+    Debug("news from %s not taken: %s", who, tag and ("<" .. tag .. "> is not on our news= list")
+      or "not a known peer")
+    return nil
+  end
   return tag
 end
 
@@ -136,7 +147,8 @@ end
 NS.whisperPackets.NEWSWH = function(rest, sender)
   local tag = FromPeer(sender)
   local proof, list = NS.Split(rest, 2)
-  if not tag or not list or #rest > 250 or proof ~= Proof(list) then return end
+  if not tag or not list or #rest > 250 then return end
+  if proof ~= Proof(list) then Debug("news offer from %s refused: the proof does not match", sender) return end
   local store, want, now = NS.NewsStore(), {}, GetTime()
   if CountKeys(asked) > 200 then wipe(asked) end
   for id, rev, age in list:gmatch("(%x%x%x%x%x%x%x%x)%.(%d+)%.(%d+)") do

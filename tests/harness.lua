@@ -1930,8 +1930,8 @@ else
   CORELinkDB.peers["Zoe Alt"] = { tag = "ALT", realm = "?", seen = GetTime() }
   CORELinkDB.peers["Quin Quat"] = { tag = "Quat", realm = "?", seen = GetTime() }
   local wmark = #sentAddon
-  whisperMsg("NEWSWH~" .. proof("ab120001.1.1") .. "~ab120001.1.1", "Zoe Alt"); advance(3)
-  check("linked news: a peer of a listed guild who offers an announcement is asked for it", wsent(wmark, "NEWSW") == "Zoe Alt>NEWSWQ~ab120001", wsent(wmark, "NEWSW"))
+  whisperMsg("NEWSWH~" .. proof("ab120001.1.1") .. "~ab120001.1.1", "Zoe Alt-Beta"); advance(3)
+  check("linked news: a peer of a listed guild who offers an announcement is asked for it, also when the whisper names their realm", wsent(wmark, "NEWSW") == "Zoe Alt-Beta>NEWSWQ~ab120001", wsent(wmark, "NEWSW"))
   wmark = #sentAddon
   whisperMsg("NEWSWH~00000000~ab120002.1.1", "Zoe Alt"); whisperMsg("NEWSWH~" .. proof("ab120003.1.1") .. "~ab120003.1.1", "Quin Quat"); whisperMsg("NEWSWH~" .. proof("ab120004.1.1") .. "~ab120004.1.1", "Nobody Known"); advance(3)
   check("linked news: an offer with the wrong proof, from a guild not on the list, or from a stranger is not answered", wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
@@ -1988,10 +1988,10 @@ else
   check("linked news: an announcement marked for linked guilds says so in its packet", store().items[wideId].wide == true and guildSends(amark, "NEWSITEM~" .. wideId)[1]:find("~W~For everyone~", 1, true) ~= nil)
   check("linked news: the courier offers it to one peer of every other guild, with the proof", offers:find("Zoe Alt>NEWSWH~" .. proof(offer) .. "~" .. offer, 1, true) ~= nil and offers:find("Quin Quat>NEWSWH~" .. proof(offer) .. "~" .. offer, 1, true) ~= nil and #whisperSends(wmark, "NEWSWH~") == 2, offers)
   wmark = #sentAddon
-  whisperMsg("NEWSWQ~" .. wideId .. "," .. plain, "Zoe Alt"); whisperMsg("NEWSWQ~" .. wideId, "Nobody Known"); advance(5)
+  whisperMsg("NEWSWQ~" .. wideId .. "," .. plain, "Zoe Alt-Beta"); whisperMsg("NEWSWQ~" .. wideId, "Nobody Known"); advance(5)
   local carried = whisperSends(wmark, "NEWSWI~")
   local rest1 = carried[1] and carried[1].text:match("^NEWSWI~%x+~(.*)$") or ""
-  check("linked news: the peer that asks is sent the announcement, with our tag as where it is from; a stranger and an ordinary announcement get nothing", #carried == 1 and carried[1].target == "Zoe Alt" and carried[1].text == "NEWSWI~" .. proof(rest1) .. "~" .. rest1 and rest1:find("~@" .. myTag .. "~For everyone~", 1, true) ~= nil, wsent(wmark, "NEWSWI~"))
+  check("linked news: the peer that asks is sent the announcement, with our tag as where it is from; a stranger and an ordinary announcement get nothing", #carried == 1 and carried[1].target == "Zoe Alt-Beta" and carried[1].text == "NEWSWI~" .. proof(rest1) .. "~" .. rest1 and rest1:find("~@" .. myTag .. "~For everyone~", 1, true) ~= nil, wsent(wmark, "NEWSWI~"))
   wmark = #sentAddon
   for _ = 1, 600 do if #whisperSends(wmark, "NEWSWH~") < 2 then advance(1) end end
   local offeredAgain = #whisperSends(wmark, "NEWSWH~")
