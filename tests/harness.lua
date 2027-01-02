@@ -10,7 +10,9 @@ end
 ---------------------------------------------------------------- fake client
 local now = 1000
 GetTime = function() return now end
-date = function(fmt) return os.date(fmt, 1759680000 + now) end  -- fixed wall clock for reproducible logs
+date = function(fmt, t) return os.date(fmt, t or (1759680000 + now)) end  -- fixed wall clock for reproducible logs
+GetServerTime = function() return 1759680000 + now end
+time = function(t) if t then return os.time(t) end return 1759680000 + now end
 local chatLines = {}                  -- what the player would see in chat windows
 local function frame(id)
   return { id = id, AddMessage = function(_, m, r, g, b) chatLines[#chatLines + 1] = { frame = id, text = m, r = r, g = g, b = b } end }
@@ -47,7 +49,7 @@ local lastSetText
 local function widget()
   return setmetatable({}, { __index = function(_, k)
     if k == "SetText" then return function(_, t) lastSetText = t end end
-    if k == "CreateFontString" then return function() return widget() end end
+    if k == "CreateFontString" or k == "CreateTexture" then return function() return widget() end end
     return function() end
   end })
 end
@@ -78,10 +80,18 @@ local roster = {
   { "Dora-Beta", "Member", 3, "PRIEST", "guid-dora" },   -- never sends addon messages: no addon
 }
 GetNumGuildMembers = function() return #roster end
-GetGuildRosterInfo = function(i) local r = roster[i]; if r then return r[1], r[2], r[3], 60, r[4], "Zone", "", "", true, 0, r[4], nil, nil, nil, nil, nil, r[5] end end
+GetGuildRosterInfo = function(i) local r = roster[i]; if r then return r[1], r[2], r[3], 60, r[4], "Zone", "", "", not r.offline, 0, r[4], nil, nil, nil, nil, nil, r[5] end end
 GetPlayerInfoByGUID = function(guid) local map = { ["guid-bob"] = "WARRIOR", ["guid-me"] = "MAGE" }; if map[guid] then return "", map[guid] end end
 math.randomseed(7)
 wipe = function(t) for k in pairs(t) do t[k] = nil end end
+-- The game's bit library, for the host Lua: operators where it has them, else its own library.
+bit = rawget(_G, "bit") or rawget(_G, "bit32") or load([[return {
+  band = function(a, b, c) local r = a & b if c then r = r & c end return r end,
+  bor = function(a, b) return a | b end,
+  bxor = function(a, b, c) local r = a ~ b if c then r = r ~ c end return r & 0xffffffff end,
+  bnot = function(a) return (~a) & 0xffffffff end,
+  rshift = function(a, n) return (a & 0xffffffff) >> n end,
+  lshift = function(a, n) return (a << n) & 0xffffffff end }]])()
 local sentAddon = {}
 -- chat edit box + secure hooks (for the relay and the community mirror)
 local hooks = {}
@@ -1595,6 +1605,644 @@ do
   check("update notice: the report carries the newest version seen; the saved one is the version announced", report():find("CORELink version 0.2.0 (newer seen: 0.3.2)", 1, true) ~= nil and CORELinkDB.updateTold == "0.3.1", report())
   C_AddOns.GetAddOnMetadata = stampedMeta
   CORELinkDB.enabled, CORELinkDB.updateTold, NS.newest = wasEnabled, nil, nil
+end
+
+---------------------------------------------------------------- CORE News: guild announcements
+if not NS.NewsPost then
+  check("news: the announcements module is loaded", false)   -- absent before this feature: fail, not crash
+else
+  local me = NS.MyName()
+  for i = #roster, 1, -1 do roster[i] = nil end
+  roster[1] = { me .. "-Beta", "Member", 3, "MAGE", "guid-me" }
+  roster[2] = { "Bob-Beta", "Officer", 1, "WARRIOR", "guid-bob" }
+  roster[3] = { "Tanner-Beta", "Guild Master", 0, "PRIEST" }
+  roster[4] = { "Dora-Beta", "Member", 3, "PRIEST", "guid-dora" }
+  myRank = 3; CORELinkDB.enabled = true; CORELinkDB.officerRank = 1; CORENewsDB.guilds = {}
+  IsInGuild = function() return true end
+  NS.RefreshRoster()
+  local function store() return CORENewsDB.guilds["CORE Forever"] end
+  local function guildMsg(text, who) H(nil, "CHAT_MSG_ADDON", "CORELink", text, "GUILD", who) end
+  local function item(id, rev, by, title, text, extra)
+    local t = { id = id, rev = rev, at = GetServerTime() - 100, mod = GetServerTime() - 100 + rev, author = by, by = by, title = title, body = text or "" }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local function deliver(it, who, size)   -- as NEWSITEM pieces from a guildmate, optionally in another order
+    local payload, parts = NS.NewsPack(it), {}
+    for i = 1, #payload, size or 190 do parts[#parts + 1] = payload:sub(i, i + (size or 190) - 1) end
+    for i = #parts, 1, -1 do guildMsg(table.concat({ "NEWSITEM", it.id, it.rev, i, #parts, parts[i] }, "~"), who) end
+  end
+  -- a guildmate's NEWSHAVE: everything we hold except one id, plus anything extra
+  local function theirList(without, extra)
+    local t = {}
+    for _, it in ipairs(NS.NewsAll()) do if it.id ~= without then t[#t + 1] = it.id .. "." .. it.rev .. "." .. (it.mod - it.at) end end
+    t[#t + 1] = extra
+    return "NEWSHAVE~0~0~" .. table.concat(t, ",")
+  end
+  local function digest() return table.concat(NS.NewsDigests() or {}, " | ") end
+  local function titles() local t = {} for _, it in ipairs(NS.NewsList()) do t[#t + 1] = it.title end return table.concat(t, ",") end
+  advance(120)   -- well past the login window
+
+  -- who may post
+  amark = #sentAddon
+  local id, why = NS.NewsPost("Member news", "should not go out")
+  advance(3)
+  check("news: a member below the officer rank cannot post, and nothing is sent", id == nil and why:find("only officers", 1, true) ~= nil and #guildSends(amark, "NEWSITEM~") == 0, why)
+
+  -- an officer's announcement arrives
+  local raid = item("aaaa0001", 1, "Bob", "Raid night", "Bring flasks.\nInvites at 19:45.")
+  out = lines(function() deliver(raid, "Bob-Beta"); advance(10) end)
+  check("news: an officer's announcement is stored for the guild, unread", titles() == "Raid night" and NS.NewsUnread() == 1 and store().items.aaaa0001.body == "Bring flasks.\nInvites at 19:45.", titles())
+  check("news: its arrival while playing is one chat line naming the officer and the title", out:find("new guild announcement from Bob: Raid night. Type /corenews", 1, true) ~= nil and not out:find("\n", 1, true), out)
+  out = lines(function() deliver(raid, "Tanner-Beta"); advance(10) end)
+  check("news: the same announcement from another guildmate is not stored or announced twice", titles() == "Raid night" and out == "", out)
+  check("news: the report counts announcements", report():find("news items=1 unread=1", 1, true) ~= nil, report())
+
+  -- what is refused
+  deliver(item("bbbb0001", 1, "Dora", "From a member", "x"), "Dora-Beta")
+  deliver(item("bbbb0002", 1, "Mallory", "From a stranger", "x"), "Dora-Beta")
+  deliver(item("bbbb0003", 1, "Bob", "From tomorrow", "x", { at = GetServerTime() + 3 * 86400, mod = GetServerTime() + 3 * 86400 }), "Bob-Beta")
+  deliver(item("bbbb0004", 1, "Bob", "Ancient", "x", { at = GetServerTime() - 100 * 86400, mod = GetServerTime() - 100 * 86400 }), "Bob-Beta")
+  guildMsg("NEWSITEM~nothex!!~1~1~1~Bob~Bob~1~1~~~T~b", "Bob-Beta"); guildMsg("NEWSITEM~bbbb0005~1~2~1~x", "Bob-Beta"); guildMsg("NEWSITEM~bbbb0006~1~1~99~x", "Bob-Beta"); guildMsg("NEWSITEM~bbbb0007", "Bob-Beta")
+  check("news: an announcement by a member, a stranger, from the future, too old or malformed is not taken", titles() == "Raid night", titles())
+  deliver(item("bbbb0008", 1, "Bob", "Loud |cffff0000red|r\1 title", "body |TInterface\\Icons\\x:64|t with\rbreak\1"), "Bob-Beta")
+  check("news: | codes, ~ and control characters never reach the window", store().items.bbbb0008.title == "Loud cffff0000redr title" and store().items.bbbb0008.body == "body TInterface\\Icons\\x:64t with\nbreak", store().items.bbbb0008.title .. " / " .. store().items.bbbb0008.body)
+  NS.NewsAccept(item("bbbb0008", 2, "Bob", "", "", { deleted = true }))
+
+  -- a long announcement arrives in pieces, out of order, next to another sender's pieces
+  local longText = ("Line of text number one. "):rep(20) .. "\195\169nd"
+  local longItem, other = item("cccc0001", 1, "Tanner", "Long one", longText), item("cccc0001", 1, "Tanner", "Long one", ("Other sender. "):rep(30))
+  local half = NS.NewsPack(other):sub(1, 150)
+  guildMsg("NEWSITEM~cccc0001~1~1~3~" .. half, "Dora-Beta")
+  deliver(longItem, "Tanner-Beta", 150)
+  check("news: an announcement in several pieces is put together, whatever the order, and never mixed with another sender's pieces", store().items.cccc0001 ~= nil and store().items.cccc0001.body == longText, store().items.cccc0001 and #store().items.cccc0001.body)
+  advance(4)
+
+  -- reading, edits, deletion
+  NS.NewsMarkAllRead()
+  check("news: read status is kept in the account-wide saved variables, per guild", NS.NewsUnread() == 0 and store().read.aaaa0001 == 1 and store().read.cccc0001 == 1)
+  deliver(item("aaaa0001", 2, "Tanner", "Raid night (moved)", "Now on Thursday.", { author = "Bob" }), "Tanner-Beta")
+  check("news: an edit replaces the announcement and makes it unread again", titles() == "Long one,Raid night (moved)" or titles() == "Raid night (moved),Long one", titles())
+  check("news: the edit is unread, the untouched announcement stays read", NS.NewsUnread() == 1 and NS.NewsIsUnread(store().items.aaaa0001) and store().items.aaaa0001.author == "Bob" and store().items.aaaa0001.by == "Tanner")
+  deliver(item("aaaa0001", 1, "Bob", "Raid night", "old text"), "Dora-Beta")
+  check("news: an older revision handed on later does not undo the edit", store().items.aaaa0001.rev == 2 and store().items.aaaa0001.title == "Raid night (moved)")
+  deliver(item("aaaa0001", 3, "Bob", "", "", { deleted = true }), "Bob-Beta")
+  check("news: a deletion removes the announcement from the list and keeps a marker to hand on", titles() == "Long one" and store().items.aaaa0001.deleted == true and NS.NewsUnread() == 0 and digest():find("aaaa0001.3.", 1, true) ~= nil, digest())
+  advance(4)
+
+  -- an officer writes
+  myRank = 1
+  amark = #sentAddon
+  local meeting = ("Guild meeting on Sunday. "):rep(24)
+  id, why = NS.NewsPost("  Guild |meeting~  ", meeting)
+  advance(8)
+  local pieces, payload = guildSends(amark, "NEWSITEM~"), {}
+  for _, text in ipairs(pieces) do local _, _, i, n, piece = select(2, NS.Split(text, 6)); payload[tonumber(i)] = piece; payload.n = tonumber(n) end
+  local back = id and NS.NewsUnpack(id, 1, table.concat(payload)) or {}
+  check("news: an officer's post is stored, read by its author, and sent to the guild in pieces that fit a message", id ~= nil and #pieces == payload.n and #pieces >= 3 and store().items[id].title == "Guild meeting" and not NS.NewsIsUnread(store().items[id]), tostring(why) .. " " .. #pieces)
+  local longest = 0 for _, text in ipairs(pieces) do longest = math.max(longest, #text) end
+  check("news: every piece is under the 255-byte message limit, and the pieces put together are the announcement", longest <= 255 and back.title == "Guild meeting" and back.body == NS.NewsCleanBody(meeting) and back.by == me, longest)
+  check("news: an announcement needs a title", select(2, NS.NewsPost("  ", "text")) == "an announcement needs a title.")
+  amark = #sentAddon
+  local edited = NS.NewsEdit(id, "Guild meeting", "Moved to Monday.")
+  advance(3)
+  check("news: an officer's edit goes out as the next revision", edited == id and store().items[id].rev == 2 and #guildSends(amark, "NEWSITEM~" .. id .. "~2~1~1~") == 1 and store().items[id].body == "Moved to Monday.")
+  local received = NS.news.received
+  guildMsg("NEWSITEM~" .. id .. "~2~1~1~" .. NS.NewsPack(store().items[id]), me .. "-Beta")
+  check("news: our own message coming back from the guild channel is not read as a guildmate's", store().items[id].rev == 2 and NS.news.received == received)
+
+  -- handing on: a guildmate's list of what they hold
+  advance(61); amark = #sentAddon
+  guildMsg(theirList(id), "Dora-Beta")
+  advance(14)
+  local handed = guildSends(amark, "NEWSITEM~")
+  check("news: a guildmate who lacks an announcement is sent it, and only what they lack", #handed == 1 and handed[1]:find("NEWSITEM~" .. id .. "~2~", 1, true) == 1, table.concat(handed, " | "))
+  advance(61); amark = #sentAddon
+  guildMsg(theirList(id), "Dora-Beta")
+  guildMsg("NEWSITEM~" .. id .. "~2~1~1~" .. NS.NewsPack(store().items[id]), "Tanner-Beta")
+  advance(14)
+  check("news: it is not sent when another guildmate was heard sending it first", #guildSends(amark, "NEWSITEM~") == 0, #guildSends(amark, "NEWSITEM~"))
+  advance(61); amark = #sentAddon
+  guildMsg(theirList(nil, "dddd0001.4.0"), "Dora-Beta")
+  advance(8)
+  check("news: a guildmate who holds something we lack is answered with our own list, so they send it", #guildSends(amark, "NEWSHAVE~0~0~") == 1 and #guildSends(amark, "NEWSITEM~") == 0, #guildSends(amark, "NEWSHAVE~"))
+  advance(61); amark = #sentAddon
+  guildMsg(theirList(nil, "dddd0001.4.0"), "Dora-Beta")
+  advance(8)
+  check("news: the same missing announcement is asked for once, not every time their list is heard", #guildSends(amark, "NEWSHAVE~") == 0)
+  advance(31); amark = #sentAddon
+  guildMsg("NEWSHAVE~" .. NS.NewsDigests()[1], "Dora-Beta"); NS.NewsSendHave(false); advance(3)
+  check("news: the ten-minute list is skipped when a guildmate just sent the same one", #guildSends(amark, "NEWSHAVE~") == 0)
+  NS.NewsSendHave(true); advance(3)
+  check("news: the login list is sent all the same, and names every item with its revision", #guildSends(amark, "NEWSHAVE~") == 1 and guildSends(amark, "NEWSHAVE~")[1]:find(id .. ".2.", 1, true) ~= nil, guildSends(amark, "NEWSHAVE~")[1])
+  local wasOfficer = roster[2][3]; roster[2][3] = 3; NS.RefreshRoster()
+  NS.NewsAccept(item("eeee0001", 1, me, "Mine", "x"))
+  store().items.eeee0002 = item("eeee0002", 1, "Bob", "By a demoted officer", "x")
+  advance(61); amark = #sentAddon
+  guildMsg("NEWSHAVE~0~0~", "Dora-Beta"); advance(20)
+  check("news: an announcement whose author is no longer an officer is not handed on (the reader would refuse it)", #guildSends(amark, "NEWSITEM~eeee0001~") == 1 and #guildSends(amark, "NEWSITEM~eeee0002~") == 0)
+  roster[2][3] = wasOfficer; NS.RefreshRoster(); store().items.eeee0002 = nil
+
+  -- an officer the roster does not show: offline, on a client whose roster lists only who is online
+  local bobRow = table.remove(roster, 2); NS.RefreshRoster()
+  check("news: an officer missing from the roster read is remembered as one", NS.IsOfficer("Bob") == false and NS.NewsIsOfficer("Bob") == true)
+  deliver(item("0ff10001", 1, "Bob", "Posted before logging off", "x"), "Dora-Beta")
+  check("news: an announcement by an officer who is offline is taken from a guildmate", store().items["0ff10001"] ~= nil)
+  advance(61); amark = #sentAddon
+  guildMsg(theirList("0ff10001"), "Dora-Beta"); advance(20)
+  check("news: and handed on to a guildmate who lacks it", #guildSends(amark, "NEWSITEM~0ff10001~") == 1, #guildSends(amark, "NEWSITEM~"))
+  check("news: someone the roster never showed as an officer is not one", NS.NewsIsOfficer("Mallory") == false and NS.NewsAccept(item("0ff10002", 1, "Mallory", "Forged", "x"), "Dora") == false)
+  table.insert(roster, 2, { "Bob-Beta", "Member", 3, "WARRIOR", "guid-bob" }); NS.RefreshRoster()
+  check("news: an officer the roster now shows as a member is forgotten", NS.NewsIsOfficer("Bob") == false and store().officers.Bob == nil)
+  roster[2] = bobRow; NS.RefreshRoster(); table.remove(roster, 2); NS.RefreshRoster()
+  store().officers.Bob.at = GetServerTime() - 31 * 86400
+  check("news: an officer not seen for thirty days is no longer taken for one", NS.NewsIsOfficer("Bob") == false)
+  NS.RefreshRoster()
+  check("news: and the next roster read forgets them", store().officers.Bob == nil)
+  table.insert(roster, 2, bobRow); NS.RefreshRoster(); table.remove(roster, 2)
+  roster[3].offline = true; NS.RefreshRoster()
+  check("news: a roster that lists offline members and lacks the officer means they left: forgotten at once", NS.NewsIsOfficer("Bob") == false and store().officers.Bob == nil and NS.NewsIsOfficer("Tanner") == true)
+  roster[3].offline = nil; table.insert(roster, 2, bobRow); NS.RefreshRoster()
+  check("news: the officers remembered are the ones the roster shows", store().officers.Bob ~= nil and store().officers.Tanner ~= nil and store().officers.Dora == nil)
+  store().items["0ff10001"], store().read["0ff10001"] = nil, nil
+  NS.NewsMarkAllRead(); advance(10)
+
+  -- the editor's one function, with a date
+  local when = os.time({ year = tonumber(os.date("%Y", GetServerTime())) + 1, month = 1, day = 15, hour = 20, min = 30, sec = 0 })
+  local year = os.date("%Y", when)
+  local eid, ewhy = NS.NewsSubmit(nil, "Officer meeting", "In voice.", year .. "-01-15", "20:30")
+  check("news: an announcement can carry an event date and time", eid ~= nil and store().items[eid].event == when, tostring(ewhy))
+  check("news: a date that is not a date, or lacks its time, is refused with how to write it", select(2, NS.NewsSubmit(nil, "T", "b", "15/01", "20:30")):find("use a date like", 1, true) ~= nil and select(2, NS.NewsSubmit(nil, "T", "b", year .. "-01-15", "")):find("use a date like", 1, true) ~= nil and select(2, NS.NewsSubmit(nil, "T", "b", year .. "-13-01", "20:30")):find("use a date like", 1, true) ~= nil)
+  check("news: a date in the past is refused", select(2, NS.NewsSubmit(nil, "T", "b", "2020-01-15", "20:30")) == "that date and time have already passed.")
+  check("news: saving an edit through the editor keeps the id and can clear the date", NS.NewsSubmit(eid, "Officer meeting", "In voice, bring coffee.", "", "") == eid and store().items[eid].event == nil and store().items[eid].rev == 2)
+  check("news: deleting is refused for an announcement that is gone", NS.NewsDelete(eid) == eid and select(2, NS.NewsDelete(eid)) == "that announcement no longer exists." and select(2, NS.NewsEdit("ffff0000", "T", "b")) == "that announcement no longer exists.")
+
+  -- reminders
+  myRank = 3
+  deliver(item("abcd0001", 1, "Bob", "Molten Core", "Be on time.", { event = GetServerTime() + 20 * 60 }), "Bob-Beta")
+  deliver(item("abcd0002", 1, "Bob", "Onyxia", "Later today.", { event = GetServerTime() + 5 * 3600 }), "Bob-Beta")
+  out = lines(function() advance(240) end)
+  check("news: nothing is said about an event more than fifteen minutes away", out:find("Molten Core starts", 1, true) == nil, out)
+  out = lines(function() advance(180) end)
+  check("news: an event is announced once when it is fifteen minutes away", select(2, out:gsub("Molten Core starts in %d+ min", "")) == 1 and out:find("Onyxia starts", 1, true) == nil, out)
+  out = lines(function() advance(180) end)
+  check("news: and not again a minute later", out:find("Molten Core starts", 1, true) == nil, out)
+
+  -- the window: at login when something is unread, never in a fight, not when switched off
+  local popups = NS.news.popups
+  NS.NewsLogin(); out = lines(function() advance(25) end)
+  check("news: at login the window opens when something is unread", NS.news.popups == popups + 1 and NS.news.open == true and NS.news.selected ~= nil)
+  check("news: at login the events of the next day are listed in chat", out:find("coming up: Onyxia, ", 1, true) ~= nil and out:find("coming up: Guild meeting", 1, true) == nil, out)
+  check("news: opening an announcement marks it read, and the window says what is left", NS.NewsIsUnread(store().items[NS.news.selected]) == false and (lastSetText or ""):find("unread of", 1, true) ~= nil, lastSetText)
+  NS.NewsMarkAllRead(); NS.ToggleNews()
+  check("news: /corenews closes the open window and opens it again", NS.news.open == false and (SlashCmdList["CORENEWS"]("") or NS.news.open == true))
+  NS.ToggleNews(); popups = NS.news.popups
+  NS.NewsLogin(); advance(70)
+  check("news: with nothing unread the window stays closed at login", NS.news.popups == popups and NS.news.open == false)
+  NS.NewsLogin(); advance(40)
+  out = lines(function() deliver(item("abcd0003", 1, "Bob", "Arrived at login", "x"), "Bob-Beta"); advance(5) end)
+  check("news: an announcement that arrives during login opens the window instead of a chat line", NS.news.popups == popups + 1 and NS.news.open == true and out:find("new guild announcement", 1, true) == nil, out)
+  NS.ToggleNews(); popups = NS.news.popups
+  deliver(item("abcd0004", 1, "Bob", "During a fight", "x"), "Bob-Beta")
+  InCombatLockdown = function() return true end
+  NS.NewsLogin(); advance(70)
+  check("news: the window does not open during a fight", NS.news.popups == popups and NS.news.open == false)
+  InCombatLockdown = nil; H(nil, "PLAYER_REGEN_ENABLED")
+  check("news: it opens when the fight is over", NS.news.popups == popups + 1 and NS.news.open == true)
+  NS.ToggleNews(); popups = NS.news.popups
+  deliver(item("abcd0005", 1, "Bob", "Popup off", "x"), "Bob-Beta")
+  out = lines(function() SlashCmdList["CORENEWS"]("popup off") end)
+  NS.NewsLogin(); advance(70)
+  check("news: /corenews popup off keeps the window closed at login", CORENewsDB.popup == false and NS.news.popups == popups and out:find("opens at login when something is unread: off", 1, true) ~= nil, out)
+  slash("news popup on")
+  check("news: /cl news is the same command", CORENewsDB.popup == true)
+  NS.NewsMarkAllRead()
+
+  -- handing on, again: what the first review of this feature found
+  local late = item("a1a10001", 1, "Bob", "Heard earlier", "x")
+  deliver(late, "Bob-Beta"); advance(130); NS.NewsMarkAllRead(); amark = #sentAddon
+  guildMsg(theirList("a1a10001"), "Dora-Beta"); advance(20)
+  check("news: an announcement we got from a guildmate is still handed on to a member who logs in later", #guildSends(amark, "NEWSITEM~a1a10001~1~") == 1, #guildSends(amark, "NEWSITEM~"))
+  advance(61); amark = #sentAddon
+  guildMsg(theirList("cccc0001"), "Dora-Beta")
+  for _ = 1, 15 do if #guildSends(amark, "NEWSITEM~cccc0001~") == 0 then advance(1) end end
+  local firstPiece = guildSends(amark, "NEWSITEM~cccc0001~")[1] or ""
+  guildMsg("NEWSITEM~cccc0001~1~1~4~a guildmate started too", "Tanner-Beta"); advance(12)
+  check("news: once our first piece has left, a guildmate starting the same announcement does not make us drop the rest", tonumber(firstPiece:match("^NEWSITEM~cccc0001~1~1~(%d+)~")) == #guildSends(amark, "NEWSITEM~cccc0001~") and #guildSends(amark, "NEWSITEM~cccc0001~") >= 3, firstPiece:sub(1, 30) .. " " .. #guildSends(amark, "NEWSITEM~cccc0001~"))
+  NS.NewsAccept(item("71e10001", 2, "Bob", "Two copies", "the later one", { at = GetServerTime() - 100, mod = GetServerTime() - 50 }))
+  NS.NewsMarkAllRead(); advance(61); amark = #sentAddon
+  guildMsg(theirList("71e10001", "71e10001.2.10"), "Dora-Beta"); advance(20)
+  check("news: a guildmate holding an earlier copy with the same revision number is sent ours", #guildSends(amark, "NEWSITEM~71e10001~2~") == 1 and #guildSends(amark, "NEWSITEM~") == 1, #guildSends(amark, "NEWSITEM~"))
+  check("news: a date more than five minutes ahead of the server's clock is not a real one", NS.NewsAccept(item("f9f90001", 1, "Bob", "Ten minutes ahead", "x", { at = GetServerTime() + 600, mod = GetServerTime() + 600 })) == false)
+  deliver(item("a1a10001", 9999, "Bob", "", "", { deleted = true }), "Dora-Beta")
+  check("news: a revision far past ours is not taken from someone who is not its author", store().items.a1a10001.rev == 1 and not store().items.a1a10001.deleted)
+  deliver(item("a1a10001", 150, "Bob", "Heard earlier, edited a lot", "x"), "Bob-Beta")
+  check("news: and is taken from the author", store().items.a1a10001.rev == 150)
+  NS.NewsMarkAllRead(); advance(10)
+  store().items.e0e00001 = item("e0e00001", 1, "Bob", "Expired", "x", { at = GetServerTime() - 95 * 86400, mod = GetServerTime() - 95 * 86400 })
+  advance(61); amark = #sentAddon
+  guildMsg("NEWSHAVE~0~0~", "Dora-Beta"); advance(60)
+  check("news: an announcement past ninety days is not handed on (the reader would refuse it)", #guildSends(amark, "NEWSITEM~e0e00001~") == 0 and #guildSends(amark, "NEWSITEM~a1a10001~") >= 1)
+  NS.NewsLogin(); advance(12)
+  check("news: and it is dropped at the next login", store().items.e0e00001 == nil and titles():find("Expired", 1, true) == nil)
+  advance(120)
+
+  -- the window and the chat line, again
+  if NS.news.open then NS.ToggleNews() end
+  deliver(item("b2b20001", 1, "Bob", "Unread one", "x"), "Bob-Beta"); deliver(item("b2b20002", 1, "Bob", "Unread two", "x"), "Bob-Beta"); advance(10)
+  popups = NS.news.popups
+  NS.NewsLogin(); advance(20); NS.ToggleNews(); advance(60)
+  check("news: the window that opened at login and was closed does not open again, even with more unread", NS.news.popups == popups + 1 and NS.news.open == false and NS.NewsUnread() >= 1, (NS.news.popups - popups) .. " open=" .. tostring(NS.news.open) .. " unread=" .. NS.NewsUnread())
+  slash("news popup off"); NS.NewsLogin(); advance(35)
+  out = lines(function() deliver(item("b2b20003", 1, "Bob", "Popup is off", "x"), "Bob-Beta"); advance(10) end)
+  check("news: with the popup off, an announcement that arrives during login is still a chat line", out:find("guild announcement", 1, true) ~= nil and out:find("Type /corenews", 1, true) ~= nil and NS.news.open == false, out)
+  slash("news popup on"); advance(120)
+  if NS.news.open then NS.ToggleNews() end
+  out = lines(function() for i = 1, 5 do deliver(item("b2b3000" .. i, 1, "Bob", "Catching up " .. i, "x"), "Bob-Beta"); advance(4) end advance(10) end)
+  check("news: several announcements arriving seconds apart are one chat line, not one each", select(2, out:gsub("guild announcement", "")) == 1 and out:find("unread guild announcements", 1, true) ~= nil, out)
+  NS.ShowNews()
+  out = lines(function() deliver(item("b2b40001", 1, "Bob", "While the window is open", "x"), "Bob-Beta"); advance(10) end)
+  check("news: nothing is said in chat while the window is open", out == "" and NS.news.open == true, out)
+  NS.NewsMarkAllRead(); NS.ToggleNews()
+
+  -- the minimap button appears when the guild's name arrives late
+  local built, plainCreate = 0, CreateFrame
+  CreateFrame = function(kind, name, ...) if name == "CORELinkNewsButton" then built = built + 1 end return plainCreate(kind, name, ...) end
+  Minimap = widget()
+  IsInGuild = function() return false end
+  NS.NewsLogin(); advance(12)
+  local early = built
+  IsInGuild = function() return true end
+  advance(60)
+  check("news: the minimap button is built once the guild is known, however late that is", early == 0 and built == 1, early .. " " .. built)
+  advance(120)
+  check("news: and only once", built == 1, built)
+  CreateFrame, Minimap = plainCreate, nil
+
+  -- only the newest twenty are kept, and guildmates do not keep offering what was dropped
+  for i = 1, 25 do NS.NewsAccept(item(string.format("f000%04d", i), 1, "Bob", "Filler " .. i, "x", { at = GetServerTime() - 5000 + i, mod = GetServerTime() - 5000 + i })) end
+  local kept = 0 for _ in pairs(store().items) do kept = kept + 1 end
+  local lists = NS.NewsDigests()
+  local floor = tonumber(lists[#lists]:match("^(%d+)~"))
+  check("news: the twenty newest are kept, and the list of what we hold says how far back it goes", kept == 20 and floor > 0, kept .. " " .. digest())
+  check("news: an announcement older than everything kept is not taken", NS.NewsAccept(item("f1000001", 1, "Bob", "Too far back", "x", { at = floor - 10, mod = floor - 10 })) == false)
+  advance(61); amark = #sentAddon
+  local theirFloor = GetServerTime() + 10
+  guildMsg("NEWSHAVE~" .. theirFloor .. "~0~f2000001.1.0", "Dora-Beta"); advance(20)
+  check("news: a guildmate whose list is full of newer announcements is not sent our older ones", #guildSends(amark, "NEWSITEM~") == 0, #guildSends(amark, "NEWSITEM~"))
+
+  -- a full store with long entries needs more than one list message, and they work together
+  local pick = NS.NewsAll()[5]
+  local pickAge = GetServerTime() - pick.at
+  NS.NewsAccept(item(pick.id, 12, "Bob", "Edited many times", "x", { at = pick.at, mod = pick.at + pickAge }))
+  NS.NewsMarkAllRead()
+  lists = NS.NewsDigests()
+  local listed, tooLong = 0, false
+  for _, l in ipairs(lists) do if #("NEWSHAVE~" .. l) > 255 then tooLong = true end for _ in l:gmatch("%x%x%x%x%x%x%x%x%.%d+%.%d+") do listed = listed + 1 end end
+  check("news: every one of the twenty is named in the lists, and each list fits a message", listed == 20 and #lists >= 2 and not tooLong and digest():find(pick.id .. ".12." .. pickAge, 1, true) ~= nil, listed .. " in " .. #lists)
+  local all = NS.NewsAll()
+  local oldest = all[#all]
+  advance(61); amark = #sentAddon
+  for i, l in ipairs(lists) do guildMsg("NEWSHAVE~" .. (i == #lists and l:gsub(",?" .. oldest.id .. "%.%d+%.%d+", ""):gsub("^%d+~", "0~") or l), "Dora-Beta") end
+  advance(25)
+  check("news: a guildmate whose lists lack only the oldest announcement is sent that one", #guildSends(amark, "NEWSITEM~") == 1 and #guildSends(amark, "NEWSITEM~" .. oldest.id .. "~") == 1, #guildSends(amark, "NEWSITEM~"))
+  advance(61); amark = #sentAddon
+  for _, l in ipairs(lists) do guildMsg("NEWSHAVE~" .. l, "Dora-Beta") end
+  NS.NewsSendHave(false); advance(25)
+  check("news: a guildmate who sent all of our lists is sent nothing, and ours are skipped", #guildSends(amark, "NEWS") == 0, #guildSends(amark, "NEWS"))
+
+  -- important announcements: confirmed by the player, and officers see who did
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 3; advance(130)
+  local function acksSent(from) return table.concat(guildSends(from, "NEWSACK~"), " | ") end
+  -- the game hands our own guild addon messages back to us, under our own name
+  local function echo(from) for _, text in ipairs(guildSends(from, "NEWSACK~")) do guildMsg(text, me .. "-Beta") end end
+  local function letters(i) return "Fill" .. string.char(97 + i % 26, 97 + math.floor(i / 26) % 26, 97 + math.floor(i / 676) % 26) end
+  local rules = item("1a1a0001", 1, "Bob", "New loot rules", "Read them.", { important = true })
+  check("news: important travels in the flags of the packet", NS.NewsPack(rules):find("~I~New loot rules~", 1, true) ~= nil and NS.NewsUnpack("1a1a0001", 1, NS.NewsPack(rules)).important == true and NS.NewsUnpack("aaaa0001", 1, NS.NewsPack(item("aaaa0001", 1, "Bob", "Plain", "x"))).important == nil)
+  deliver(rules, "Bob-Beta"); deliver(item("1a1a0002", 1, "Bob", "Ordinary", "x"), "Bob-Beta"); advance(10)
+  check("news: an important announcement waits to be confirmed, an ordinary one does not", NS.NewsNeedsAck(store().items["1a1a0001"]) == true and NS.NewsNeedsAck(store().items["1a1a0002"]) == false and NS.NewsPending() == 2)
+  NS.ShowNews(); NS.NewsMarkAllRead(); NS.ToggleNews()
+  check("news: reading it is not confirming it", NS.NewsUnread() == 0 and NS.NewsPending() == 1 and NS.NewsNeedsAck(store().items["1a1a0001"]) == true)
+  popups = NS.news.popups
+  NS.NewsLogin(); advance(70)
+  check("news: the window opens at login while an important announcement is not confirmed, on that announcement", NS.news.popups == popups + 1 and NS.news.open == true and NS.news.selected == "1a1a0001", tostring(NS.news.selected))
+  check("news: a member is not shown who confirmed", NS.NewsAckText(store().items["1a1a0001"]) == "")
+  NS.ToggleNews(); advance(60); amark = #sentAddon
+  check("news: confirming is refused for an ordinary announcement", NS.NewsAcknowledge("1a1a0002") == false and NS.NewsAcknowledge("ffff0000") == false)
+  local did = NS.NewsAcknowledge("1a1a0001"); advance(3); echo(amark)
+  check("news: the player confirms once, and the guild is told which revision", did == true and NS.NewsAcknowledge("1a1a0001") == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and NS.NewsPending() == 0, acksSent(amark))
+  popups = NS.news.popups
+  NS.NewsLogin(); amark = #sentAddon; advance(70)
+  check("news: once confirmed the window stays closed at login, and the login repeats what this account confirmed", NS.news.popups == popups and NS.news.open == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and #guildSends(amark, "NEWSACKH~1a1a0001.1.1.1.") == 1, acksSent(amark))
+  guildMsg("NEWSACK~1a1a0001.1.1", "Dora-Beta")
+  check("news: every client keeps who confirmed, to hand it on", store().acks["1a1a0001"].Dora == "1.1" and store().acks["1a1a0001"][me] == "1.1")
+  deliver(item("1a1a0001", 2, "Bob", "New loot rules", "Read them again.", { important = true }), "Bob-Beta"); advance(10)
+  check("news: an edit of an important announcement asks again", NS.NewsNeedsAck(store().items["1a1a0001"]) == true)
+  NS.ShowNews("1a1a0001"); NS.NewsAcknowledge("1a1a0001")
+  local again = item("1a1a0001", 2, "Bob", "New loot rules", "Another officer's edit, same number.", { important = true }); again.mod = again.mod + 50
+  deliver(again, "Tanner-Beta"); advance(10)
+  check("news: another edit with the same revision number is another text, and asks again", NS.NewsNeedsAck(store().items["1a1a0001"]) == true and NS.news.open == true)
+  NS.NewsAcknowledge("1a1a0001")
+  deliver(item("1a1a0001", 3, "Bob", "New loot rules", "Edited while the window shows it.", { important = true }), "Bob-Beta"); advance(10)
+  CORELinkDB.enabled = false; amark = #sentAddon
+  NS.NewsAcknowledge("1a1a0001"); advance(3); echo(amark)
+  check("news: confirming an edit that arrived in the open window also marks it read, and is sent even with the addon switched off", NS.NewsPending() == 0 and NS.NewsUnread() == 0 and acksSent(amark) == "NEWSACK~1a1a0001.3.3", acksSent(amark))
+  CORELinkDB.enabled = true; NS.ToggleNews(); advance(5)
+
+  myRank = 1
+  guildMsg("PRESENT~0.2.0-test", "Dora-Beta"); guildMsg("PRESENT~0.2.0-test", "Tanner-Beta")
+  guildMsg("NEWSACK~1a1a0001.2.52", "Dora-Beta")
+  check("news: a confirmation of another copy does not count for this one", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == me and table.concat(NS.NewsNotAcked(store().items["1a1a0001"]), ","):find("Dora", 1, true) ~= nil)
+  guildMsg("NEWSACK~1a1a0001.3.3,1a1a0002.1.1,zzzz,ffff0009.1.1,1a1a0001.2", "Dora-Beta")
+  check("news: a confirmation is kept, and nothing for an ordinary or unknown announcement", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == "Dora," .. me and store().acks["1a1a0002"] == nil and store().acks.ffff0009 == nil)
+  guildMsg("NICK~Dee), Carol Reed (Caz", "Dora-Beta")
+  local seen = NS.NewsAckText(store().items["1a1a0001"])
+  check("news: the officer is shown who confirmed, with a CORELink nickname that cannot pose as another entry, and who of those with the addon has not", seen:find("Confirmed by 2:|r Dora (Dee Carol Reed Ca), " .. me, 1, true) ~= nil and seen:find("Not yet", 1, true) ~= nil and seen:find("Tanner", 1, true) ~= nil and seen:match("Not yet.*Dora") == nil, seen)
+  amark = #sentAddon
+  local vote = NS.NewsSubmit(nil, "Vote by Friday", "On the forum.", "", "", true); advance(8); echo(amark)
+  check("news: an officer posts an important announcement, confirmed by its author from the start", vote ~= nil and store().items[vote].important == true and NS.NewsNeedsAck(store().items[vote]) == false and table.concat(NS.NewsAckedBy(store().items[vote]), ",") == me and acksSent(amark) == "NEWSACK~" .. vote .. ".1.0" and guildSends(amark, "NEWSITEM~" .. vote)[1]:find("~I~Vote by Friday~", 1, true) ~= nil, acksSent(amark))
+  check("news: an edit in the editor can make it ordinary again", NS.NewsSubmit(vote, "Vote by Friday", "On the forum.", "", "", false) == vote and store().items[vote].important == nil)
+  -- handing on who confirmed
+  local rules3 = store().items["1a1a0001"]
+  local function sentNames() return table.concat(guildSends(amark, "NEWSACKS~"), " | ") end
+  advance(60); NS.NewsLogin(); amark = #sentAddon; advance(70)
+  local mine = (guildSends(amark, "NEWSACKH~")[1] or ""):match("1a1a0001%.3%.3%.2%.%x+")
+  check("news: at login the client says how many names it holds for each important announcement, and sends none", mine ~= nil and #guildSends(amark, "NEWSACKH~") == 1 and sentNames() == "", table.concat(guildSends(amark, "NEWSACKH~"), " | "))
+  mine = mine or "none"
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~" .. mine, "Tanner-Beta"); advance(60)
+  check("news: a guildmate who holds the same names is sent nothing", #guildSends(amark, "NEWSACK") == 0)
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Tanner-Beta"); guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); advance(60)
+  check("news: a guildmate who holds fewer names is sent ours, once", #guildSends(amark, "NEWSACKS~") == 1 and sentNames():find("^NEWSACKS~1a1a0001~3%.3~") ~= nil and sentNames():find("Dora", 1, true) ~= nil and sentNames():find(me, 1, true) ~= nil, sentNames())
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Tanner-Beta"); guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Bob-Beta"); advance(60)
+  check("news: a guildmate who holds more names is answered with what we hold, once, so they send theirs", table.concat(guildSends(amark, "NEWSACK"), " | ") == "NEWSACKH~" .. mine, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Tanner-Beta"); guildMsg("NEWSACKH~" .. mine, "Dora-Beta"); advance(60)
+  check("news: and not answered when a guildmate holding the same names already did", #guildSends(amark, "NEWSACK") == 0, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKS~1a1a0001~3.3~Tanner,Carol Reed,Bad|Name,x", "Tanner-Beta"); guildMsg("NEWSACKS~1a1a0001~2.52~Old Copy", "Tanner-Beta"); advance(60)
+  local want = { "Tanner", "Carol Reed", "Dora", me }; table.sort(want)
+  check("news: names a guildmate hands on are kept, for the copy we hold and only if they are names", table.concat(NS.NewsAckedBy(rules3), ",") == table.concat(want, ","), table.concat(NS.NewsAckedBy(rules3), ","))
+  check("news: and the names we hold that were not among them follow", #guildSends(amark, "NEWSACKS~") == 1 and sentNames():find("Dora", 1, true) ~= nil and sentNames():find(me, 1, true) ~= nil and sentNames():find("Tanner", 1, true) == nil and sentNames():find("Carol", 1, true) == nil, sentNames())
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); guildMsg("NEWSACKS~1a1a0001~3.3~Tanner,Carol Reed,Dora," .. me, "Tanner-Beta"); advance(60)
+  check("news: names a guildmate sent while we waited are not sent again", sentNames() == "", sentNames())
+  seen = NS.NewsAckText(rules3)
+  check("news: the officer is shown which names were only passed on", seen:find("Carol Reed*, Dora", 1, true) ~= nil and seen:find("Tanner*", 1, true) ~= nil and seen:find(me .. "*", 1, true) == nil and seen:find("* passed on by a guildmate's client", 1, true) ~= nil, seen)
+  guildMsg("NEWSACK~1a1a0001.3.3", "Tanner-Beta")
+  check("news: and no longer once the member's own client says so", NS.NewsAckText(rules3):find("Tanner*", 1, true) == nil and #NS.NewsAckedBy(rules3) == 4)
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); advance(40)
+  local firstRound = #guildSends(amark, "NEWSACKS~")
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Dora-Beta"); advance(60)
+  check("news: a second guildmate who asks half a minute after the first is sent the names too", firstRound == 1 and #guildSends(amark, "NEWSACKS~") == 2, firstRound .. " " .. #guildSends(amark, "NEWSACKS~"))
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.9.0badf00d", "Tanner-Beta"); guildMsg("NEWSACK~1a1a0001.3.3", "Bob-Beta"); advance(60)
+  check("news: a guildmate who holds more is still answered when someone confirms meanwhile", #guildSends(amark, "NEWSACKH~1a1a0001.3.3.5.") == 1, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  local savedAcked, savedAcks = store().acked["1a1a0001"], store().acks["1a1a0001"]
+  store().acked["1a1a0001"], store().acks["1a1a0001"] = 3, { Dora = 3, Bob = 2 }
+  NS.LoadNews()
+  check("news: confirmations saved as a bare revision number by a test build are kept, as the copy they were for", store().acked["1a1a0001"] == "3.3" and store().acks["1a1a0001"].Dora == "3.3" and store().acks["1a1a0001"].Bob == nil and NS.NewsNeedsAck(rules3) == false)
+  store().acked["1a1a0001"], store().acks["1a1a0001"] = savedAcked, savedAcks
+  store().acked["1a1a0002"] = 1; store().acked.dddd0009 = 7
+  local okLogin = pcall(function() NS.NewsLogin(); advance(70) end)
+  check("news: a confirmation saved as a number by an earlier build is not an error", okLogin)
+  store().acked["1a1a0002"], store().acked.dddd0009 = nil, nil
+  CORELinkDB.enabled = false; advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); advance(60)
+  check("news: with the addon switched off nothing is handed on", #guildSends(amark, "NEWSACK") == 0)
+  CORELinkDB.enabled = true
+  advance(60); amark = #sentAddon
+  deliver(item("1a1a0003", 1, "Bob", "Arrived after login", "x", { important = true }), "Bob-Beta"); deliver(item("1a1a0004", 1, "Bob", "And another", "x", { important = true }), "Bob-Beta"); advance(15)
+  check("news: an important announcement that arrives later makes the client say what it holds, once, so guildmates send who confirmed", #guildSends(amark, "NEWSACKH~") == 1 and guildSends(amark, "NEWSACKH~")[1]:find("1a1a0003.1.1.0.", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSACKH~"), " | "))
+  local made = {}
+  for i = 1, 1100 do made[#made + 1] = "Made" .. letters(i):sub(5); if #made == 12 or i == 1100 then guildMsg("NEWSACKS~1a1a0001~3.3~" .. table.concat(made, ","), "Dora-Beta"); made = {} end end
+  local kept1 = 0 for _ in pairs(store().told["1a1a0001"]) do kept1 = kept1 + 1 end
+  guildMsg("NEWSACK~1a1a0001.3.3", "Carol Reed-Beta"); guildMsg("NEWSACK~1a1a0001.3.3", "Filler1-Beta")
+  check("news: passed-on names are capped, and cannot keep out a confirmation heard from the member's own client", kept1 == 1000 and store().acks["1a1a0001"]["Carol Reed"] == "3.3" and store().acks["1a1a0001"].Filler1 == nil, kept1)
+  for i = 1, 1100 do guildMsg("NEWSACK~1a1a0001.3.3", letters(i) .. "-Beta") end
+  kept1 = 0 for _ in pairs(store().acks["1a1a0001"]) do kept1 = kept1 + 1 end
+  check("news: the names kept for one announcement are capped", kept1 == 1000, kept1)
+  advance(400)
+  deliver(item("1a1a0001", 4, "Bob", "", "", { deleted = true }), "Bob-Beta")
+  check("news: deleting the announcement forgets who confirmed it", store().acks["1a1a0001"] == nil and store().told["1a1a0001"] == nil and store().acked["1a1a0001"] == nil)
+  myRank = 3; NS.NewsMarkAllRead(); advance(120)
+
+  -- a guildmate cannot make the bookkeeping grow without end
+  for i = 1, 500 do guildMsg(string.format("NEWSITEM~%08x~1~1~2~half", i), "Dora-Beta"); guildMsg(string.format("NEWSHAVE~0~0~%08x.1.0", 70000 + i), "Dora-Beta") end
+  local _, partialNow = NS.NewsSyncCounts()
+  advance(600)
+  local queuedLater, partialLater, notedLater = NS.NewsSyncCounts()
+  check("news: half-delivered announcements are capped and forgotten, and so are the ids guildmates name", partialNow <= 30 and partialLater == 0 and notedLater <= 400 and queuedLater == 0, partialNow .. " " .. partialLater .. " " .. notedLater)
+
+  -- announcements for linked guilds: the check value
+  local function hex(bytes) return (bytes:gsub(".", function(c) return string.format("%02x", c:byte()) end)) end
+  check("linked news: SHA-256 and HMAC-SHA-256 give the published answers", NS.Sha256 ~= nil and hex(NS.Sha256("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and hex(NS.Sha256(("a"):rep(200))) == "c2a908d98f5df987ade41b5fce213067efbcc21ef2240212a41e54b5e7c28ae5" and NS.Hmac("Jefe", "what do ya want for nothing?") == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+  CORELinkDB.channel, CORELinkDB.password = CORELinkDB.channel or "CORELink7100", CORELinkDB.password or "pw1"
+  CORELinkDB.tag = CORELinkDB.tag or "MAIN"
+  local newsMac = NS.NewsMac or function() return "none" end   -- absent before this change: checks fail, not crash
+  local macNow, savedChannel, savedPassword = newsMac("x"), CORELinkDB.channel, CORELinkDB.password
+  CORELinkDB.channel = savedChannel:upper(); local macUpper = newsMac("x")
+  CORELinkDB.channel, CORELinkDB.password = savedChannel, "another"; local macOther = newsMac("x")
+  CORELinkDB.channel = nil; local macNone = newsMac("x")
+  CORELinkDB.channel, CORELinkDB.password = savedChannel, savedPassword
+  check("linked news: the check value depends on the link channel and password, not on the channel's capitals, and there is none without a channel", #macNow == 16 and macUpper == macNow and macOther ~= macNow and macNone == nil, tostring(macNow))
+
+  -- announcements for linked guilds: the receiving side
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 3; CORELinkDB.enabled = true; advance(130)
+  local function mac(kind, name, text) return newsMac(kind .. "~" .. name .. "~" .. text) end
+  local function whisperMsg(text, who) H(nil, "CHAT_MSG_ADDON", "CORELink", text, "WHISPER", who) end
+  local function from(kind, name, text, as) whisperMsg(kind .. "~" .. mac(kind, name, text) .. "~" .. text, as or (name .. "-Beta")) end
+  local function wsent(since, prefix) local t = {} for _, w in ipairs(whisperSends(since, prefix)) do t[#t + 1] = w.target .. ">" .. w.text end return table.concat(t, " | ") end
+  local function carry(it, name)   -- as NEWSWI pieces from a peer
+    local parts = NS.NewsPieces(NS.NewsPack(it))
+    for i, piece in ipairs(parts) do from("NEWSWI", name, table.concat({ it.id, it.rev, i, #parts, piece }, "~")) end
+  end
+  local myTag = NS.GetTag()
+  CORELinkDB.peers["Zoe Alt"] = { tag = "ALT", realm = "?", seen = GetTime() }
+  CORELinkDB.peers["Quin Quat"] = { tag = "Quat", realm = "?", seen = GetTime() }
+  local wmark = #sentAddon
+  from("NEWSWH", "Zoe Alt", "ab120001.1.1"); advance(3)
+  check("linked news: a peer of a linked guild who offers an announcement is asked for it, with our own check value", wsent(wmark, "NEWSW") == "Zoe Alt-Beta>NEWSWQ~" .. mac("NEWSWQ", me, "ab120001") .. "~ab120001", wsent(wmark, "NEWSW"))
+  wmark = #sentAddon
+  whisperMsg("NEWSWH~0000000000000000~ab120002.1.1", "Zoe Alt-Beta")
+  from("NEWSWH", "Zoe Alt", "ab120003.1.1", "Quin Quat-Beta")       -- a message heard from Zoe, sent again by Quin
+  from("NEWSWH", "Nobody Known", "ab120004.1.1"); advance(3)
+  check("linked news: an offer with a wrong check value, one made for another sender, or one from a stranger is not answered", wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
+  amark = #sentAddon
+  local foreign = item("ab120001", 1, "Ann Alt", "From the other guild", "Hello neighbours.", { from = "ALT", important = true })
+  carry(foreign, "Zoe Alt"); advance(8)
+  local got = store().items.ab120001
+  check("linked news: the announcement a linked guild's peer carries is taken, though its author is not on our roster", got ~= nil and got.from == "ALT" and got.by == "Ann Alt", titles())
+  check("approval: a member does not see another guild's announcement before an officer approved it", NS.NewsWaiting and NS.NewsWaiting(got) and titles() == "" and not NS.NewsIsUnread(got) and not NS.NewsNeedsAck(got) and NS.NewsUnread() == 0, titles())
+  check("linked news: and handed to our own guild, marked with where it came from", #guildSends(amark, "NEWSITEM~ab120001~1~") == 1 and guildSends(amark, "NEWSITEM~ab120001~1~")[1]:find("~I@ALT Zoe Alt~From the other guild~", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSITEM~"), " | "))
+  check("delivered by: the client that took the whisper records who sent it, as the game named them", got.via == "Zoe Alt" and got.direct == true, tostring(got.via))
+  local function copyOf(key) local it = store().items[key]; return key .. "." .. it.rev .. "." .. (it.mod - it.at) end
+  local approve = NS.NewsApprove or function() return false, "" end   -- absent before this change
+  local okAsk = NS.NewsOkAsk or function() end
+  check("approval: a member cannot approve", approve("ab120001") == false and titles() == "")
+  guildMsg("NEWSOK~Dora~" .. copyOf("ab120001"), "Dora-Beta"); guildMsg("NEWSOK~Bob~ab120001.7.7", "Bob-Beta")
+  check("approval: one naming someone who is not an officer, or another copy, shows nothing", titles() == "", titles())
+  amark = #sentAddon; okAsk(); okAsk(); advance(5)
+  check("approval: a client holding a waiting announcement asks the guild about it, once", #guildSends(amark, "NEWSOKQ~" .. copyOf("ab120001")) == 1, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  out = lines(function() guildMsg("NEWSOK~Bob~" .. copyOf("ab120001"), "Dora-Beta"); advance(12) end)
+  check("approval: once an officer approved it, also when a guildmate hands the approval on, members see it as a new announcement", titles() == "From the other guild" and NS.NewsIsUnread(got) and NS.NewsNeedsAck(got) and NS.NewsApproved(got) == "Bob" and out:find("From the other guild", 1, true) ~= nil, titles() .. " / " .. out)
+  amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120001"), "Cara-Beta"); advance(8)
+  check("approval: asked by a guildmate, we say the approval we know", #guildSends(amark, "NEWSOK~Bob~" .. copyOf("ab120001")) == 1, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120001"), "Cara-Beta"); guildMsg("NEWSOK~Bob~" .. copyOf("ab120001"), "Dora-Beta"); advance(8)
+  check("approval: but not when another guildmate already answered", #guildSends(amark, "NEWSOK~") == 0, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  carry(item("ab120020", 1, "Ann Alt", "Needs our officer", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  myRank = 1
+  check("approval: an officer sees what waits", titles():find("Needs our officer", 1, true) ~= nil and NS.NewsWaiting and NS.NewsWaiting(store().items.ab120020), titles())
+  amark = #sentAddon
+  local approved = approve("ab120020"); advance(5)
+  check("approval: an officer approves it, and tells the guild which copy", approved == true and #guildSends(amark, "NEWSOK~" .. me .. "~" .. copyOf("ab120020")) == 1 and NS.NewsApproved(store().items.ab120020) == me, table.concat(guildSends(amark, "NEWSOK"), " | "))
+  myRank = 3
+  local seenApproved = titles():find("Needs our officer", 1, true) ~= nil
+  carry(item("ab120020", 2, "Ann Alt", "Needs our officer, edited", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  check("approval: an edit made in the other guild waits for approval again", seenApproved and store().items.ab120020.rev == 2 and titles():find("Needs our officer", 1, true) == nil, titles())
+  guildMsg("NEWSOK~Bob~" .. copyOf("ab120020"), "Bob-Beta")
+  check("approval: and shows when that copy is approved", titles():find("Needs our officer, edited", 1, true) ~= nil, titles())
+  local reject = NS.NewsReject or function() return false end   -- absent before this change
+  carry(item("ab120021", 1, "Ann Alt", "Not for us", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  check("reject: a member cannot reject", reject("ab120021") == false)
+  myRank = 1; amark = #sentAddon
+  local rejected = reject("ab120021"); advance(5)
+  check("reject: an officer rejects a waiting announcement, tells the guild, and no longer sees it", rejected == true and #guildSends(amark, "NEWSNO~" .. me .. "~" .. copyOf("ab120021")) == 1 and titles():find("Not for us", 1, true) == nil and store().items.ab120021 ~= nil, table.concat(guildSends(amark, "NEWSNO"), " | "))
+  guildMsg("NEWSOK~Bob~" .. copyOf("ab120021"), "Bob-Beta"); amark = #sentAddon; advance(8)
+  check("reject: an approval does not bring it back, and whoever says it approved is told it was rejected", titles():find("Not for us", 1, true) == nil and #guildSends(amark, "NEWSNO~" .. me .. "~" .. copyOf("ab120021")) == 1, table.concat(guildSends(amark, "NEWSNO"), " | "))
+  myRank = 3
+  guildMsg("NEWSNO~Dora~" .. copyOf("ab120020"), "Dora-Beta")
+  local stillThere = titles():find("Needs our officer, edited", 1, true) ~= nil
+  guildMsg("NEWSNO~Bob~" .. copyOf("ab120020"), "Dora-Beta")
+  check("reject: an officer's rejection takes back an approval for every member; one naming a non-officer does nothing", stillThere and titles():find("Needs our officer, edited", 1, true) == nil, titles())
+  advance(2); amark = #sentAddon
+  guildMsg("NEWSOKQ~" .. copyOf("ab120020"), "Cara-Beta"); advance(8)
+  check("reject: asked about a copy we know as rejected, we say so", #guildSends(amark, "NEWSNO~Bob~" .. copyOf("ab120020")) == 1 and #guildSends(amark, "NEWSOK~") == 0, table.concat(guildSends(amark, "NEWS"), " | "))
+  carry(item("ab120021", 2, "Ann Alt", "Not for us, rewritten", "x", { from = "ALT" }), "Zoe Alt"); advance(8)
+  myRank = 1
+  check("reject: a rewritten copy waits for a decision again", titles():find("Not for us, rewritten", 1, true) ~= nil and NS.NewsWaiting and NS.NewsWaiting(store().items.ab120021), titles())
+  myRank = 3
+  carry(item("ab120005", 1, "Ann Alt", "Claims another guild", "x", { from = "Trois" }), "Zoe Alt")
+  carry(item("ab120006", 1, "Ann Alt", "From nowhere", "x"), "Zoe Alt")
+  carry(item("ab120007", 1, "Ann Alt", "Claims to be ours", "x", { from = myTag }), "Zoe Alt")
+  local tampered = NS.NewsPieces(NS.NewsPack(item("ab120008", 1, "Ann Alt", "Tampered", "x", { from = "ALT" })))[1]
+  whisperMsg("NEWSWI~" .. mac("NEWSWI", "Zoe Alt", "ab120008~1~1~1~" .. tampered) .. "~ab120008~1~1~1~" .. tampered:gsub("Tampered", "Changed"), "Zoe Alt-Beta")
+  check("linked news: nothing is taken that names another guild than the peer's, no guild, our own guild, or was changed on the way", store().items.ab120005 == nil and store().items.ab120006 == nil and store().items.ab120007 == nil and store().items.ab120008 == nil)
+  deliver(item("ab120009", 1, "Ann Alt", "Handed on by a guildmate", "x", { from = "ALT" }), "Dora-Beta")
+  deliver(item("ab12000a", 1, "Ann Alt", "Ours, says a guildmate", "x", { from = myTag }), "Dora-Beta")
+  deliver(item("ab12000b", 1, "Ann Alt", "Not an officer of ours", "x"), "Dora-Beta")
+  check("linked news: inside the guild it spreads like any announcement", store().items.ab120009 ~= nil and store().items.ab12000a == nil and store().items.ab12000b == nil)
+  deliver(item("ab12000c", 1, "Bob", "Our own rules", "x"), "Bob-Beta")
+  carry(item("ab12000c", 2, "Ann Alt", "", "", { from = "ALT", deleted = true }), "Zoe Alt")
+  carry(item("ab120001", 5, "Quin Quat", "Rewritten by a third guild", "x", { from = "Quat" }), "Quin Quat")
+  check("linked news: a linked guild cannot change or delete our announcements, or another guild's", store().items.ab12000c.rev == 1 and store().items.ab12000c.from == nil and store().items.ab120001.rev == 1 and store().items.ab120001.from == "ALT")
+  myRank = 1
+  check("linked news: our officers cannot edit or delete another guild's announcement", select(2, NS.NewsEdit("ab120001", "Ours now", "x")):find("belongs to another guild", 1, true) ~= nil and select(2, NS.NewsDelete("ab120001")):find("belongs to another guild", 1, true) ~= nil and store().items.ab120001.title == "From the other guild")
+  myRank = 3; advance(5); wmark = #sentAddon
+  from("NEWSWH", "Zoe Alt", "ab120001.1.1,ab120009.1.1"); advance(3)
+  check("linked news: offered what we already hold, we want nothing", wsent(wmark, "NEWSW") == "Zoe Alt-Beta>NEWSWQ~" .. mac("NEWSWQ", me, "") .. "~", wsent(wmark, "NEWSW"))
+  wmark = #sentAddon
+  from("NEWSWH", "Zoe Alt", "ab120001.2.9"); advance(3)
+  local askedOnce = #whisperSends(wmark, "NEWSWQ~" .. mac("NEWSWQ", me, "ab120001"))
+  from("NEWSWH", "Zoe Alt", "ab120001.2.9"); advance(3)
+  local askedSoon = #whisperSends(wmark, "NEWSWQ~" .. mac("NEWSWQ", me, "ab120001"))
+  advance(61); from("NEWSWH", "Zoe Alt", "ab120001.2.9"); advance(3)
+  check("linked news: what we asked for and did not get is asked for again at the next offer, not seconds later", askedOnce == 1 and askedSoon == 1 and #whisperSends(wmark, "NEWSWQ~" .. mac("NEWSWQ", me, "ab120001")) == 2, askedOnce .. " " .. askedSoon)
+  carry(item("ab120001", 2, "Ann Alt", "", "", { from = "ALT", deleted = true }), "Zoe Alt"); advance(8)
+  check("linked news: an edit or deletion in the guild that wrote it follows the same way", store().items.ab120001.deleted == true and store().items.ab120001.from == "ALT" and titles():find("From the other guild", 1, true) == nil, titles())
+  for i = 1, 10 do from("NEWSWI", "Zoe Alt", string.format("ab13%04d~1~1~2~half", i)) end
+  carry(item("ab140001", 1, "Ann Alt", "Behind ten unfinished ones", "x", { from = "ALT" }), "Zoe Alt")
+  local blocked = store().items.ab140001 == nil
+  advance(61); carry(item("ab140001", 1, "Ann Alt", "Behind ten unfinished ones", "x", { from = "ALT" }), "Zoe Alt")
+  check("linked news: unfinished announcements are capped, and forgotten after a minute when the next piece comes", blocked and store().items.ab140001 ~= nil)
+  for i = 1, 25 do NS.NewsAccept(item(string.format("ab15%04d", i), 1, "Ann Alt", "Theirs " .. i, "x", { from = "ALT", at = GetServerTime() - 50 + i, mod = GetServerTime() - 50 + i })) end
+  local oursKept, theirsKept = 0, 0
+  for _, it in pairs(store().items) do if it.from then theirsKept = theirsKept + 1 else oursKept = oursKept + 1 end end
+  check("linked news: other guilds' announcements are counted apart, and do not push out our own", theirsKept == 20 and oursKept == 1 and store().items.ab12000c ~= nil, theirsKept .. " " .. oursKept)
+  for i = 1, 25 do NS.NewsAccept(item(string.format("ab16%04d", i), 1, "Quin Quat", "Quat " .. i, "x", { from = "Quat", at = GetServerTime() - 20 + i, mod = GetServerTime() - 20 + i })) end
+  local perTag = {}
+  for _, it in pairs(store().items) do if it.from then perTag[it.from] = (perTag[it.from] or 0) + 1 end end
+  check("linked news: and one guild's do not push out another's", perTag.ALT == 20 and perTag.Quat == 20, tostring(perTag.ALT) .. " " .. tostring(perTag.Quat))
+  check("linked news: holding other guilds' announcements, we do not tell guildmates our list ends at a date", (NS.NewsDigests()[#NS.NewsDigests()] or ""):find("^0~") ~= nil, NS.NewsDigests()[#NS.NewsDigests()])
+  carry(item("ab170001", 3, "Ann Alt", "", "", { from = "ALT", deleted = true, at = GetServerTime(), mod = GetServerTime() }), "Zoe Alt")
+  check("linked news: the deletion of an announcement we never held is not kept", store().items.ab170001 == nil)
+  CORELinkDB.lockdown = nil
+  carry(item("ab120030", 1, "Ann Alt", "Names another carrier", "x", { from = "ALT", via = "Quin Quat", at = GetServerTime(), mod = GetServerTime() }), "Zoe Alt")
+  deliver(item("ab120031", 1, "Ann Alt", "Handed on with its carrier", "x", { from = "ALT", via = "Zoe Alt", at = GetServerTime(), mod = GetServerTime() }), "Dora-Beta")
+  check("delivered by: a carrier named inside the whisper is not believed, and a guildmate's word is kept as such", store().items.ab120030 ~= nil and store().items.ab120030.via == "Zoe Alt" and store().items.ab120031 ~= nil and store().items.ab120031.via == "Zoe Alt" and store().items.ab120031.direct == nil, tostring(store().items.ab120030 and store().items.ab120030.via))
+  NS.NewsMarkAllRead()
+
+  -- announcements for linked guilds: the sending side
+  -- the guildmates' PRESENT is old: we are the courier. 460 and not 400: the ten-minute round of offers
+  -- (NewsLink.lua) must not fall between an offer and its answer in the checks below.
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 1; advance(460)
+  CORELinkDB.peers["Zoe Alt"].seen = GetTime(); CORELinkDB.peers["Quin Quat"].seen = GetTime()
+  amark = #sentAddon; wmark = #sentAddon
+  local plain = NS.NewsSubmit(nil, "Only for us", "x", "", "", false, false); advance(30)
+  check("linked news: an ordinary announcement is not offered to other guilds", plain ~= nil and wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
+  amark = #sentAddon
+  local plainList, listCalls = ListChannelByName, 0
+  ListChannelByName = function() listCalls = listCalls + 1; H(nil, "CHAT_MSG_CHANNEL_LIST", "Zoe Alt, Newt Trois, Bob", "", "", "6. " .. CORELinkDB.channel, "", "", 0, 6, CORELinkDB.channel) end
+  local plainChannel = GetChannelName; GetChannelName = function() return 6 end
+  local wideBox = {}
+  NS.ForgetHello("Zoe Alt")               -- a card sent in the last ten minutes is not sent again
+  out = lines(function() wideBox[1] = NS.NewsSubmit(nil, "For everyone", "Cross-guild raid on Sunday.", "", "", false, true); advance(30) end)
+  local wideId = wideBox[1]
+  ListChannelByName, GetChannelName = plainList, plainChannel
+  check("linked news: before offering, the courier quietly greets link channel members whose guild it does not know", listCalls == 1 and wsent(wmark, "HELLO~"):find("Newt Trois>HELLO~", 1, true) ~= nil and out:find("Newt", 1, true) == nil and out:find("greeted", 1, true) == nil, wsent(wmark, "HELLO~") .. " / " .. out)
+  local firstTo = {}
+  for _, w in ipairs(whisperSends(wmark, "")) do if w.target == "Zoe Alt" and not firstTo[1] and (w.text:find("^HELLO~") or w.text:find("^NEWSWH~")) then firstTo[1] = w.text end end
+  check("linked news: a peer is sent our card before the offer, so it knows which guild is asking", (firstTo[1] or ""):find("^HELLO~" .. myTag .. "~") ~= nil, firstTo[1])
+  local offer = wideId .. ".1.0"
+  local offers = wsent(wmark, "NEWSWH~")
+  check("linked news: an announcement marked for linked guilds says so in its packet", store().items[wideId].wide == true and guildSends(amark, "NEWSITEM~" .. wideId)[1]:find("~W~For everyone~", 1, true) ~= nil)
+  check("linked news: the courier offers it to one peer of every other guild, with the check value", offers:find("Zoe Alt>NEWSWH~" .. mac("NEWSWH", me, offer) .. "~" .. offer, 1, true) ~= nil and offers:find("Quin Quat>NEWSWH~" .. mac("NEWSWH", me, offer) .. "~" .. offer, 1, true) ~= nil and #whisperSends(wmark, "NEWSWH~") == 2, offers)
+  wmark = #sentAddon
+  whisperMsg("NEWSWQ~0000000000000000~" .. wideId, "Zoe Alt-Beta"); from("NEWSWQ", "Nobody Known", wideId); advance(8)
+  check("linked news: an answer with a wrong check value, or from someone we did not offer to, is sent nothing", wsent(wmark, "NEWSWI~") == "", wsent(wmark, "NEWSWI~"))
+  from("NEWSWQ", "Zoe Alt", wideId .. "," .. plain); advance(8)
+  local carried = whisperSends(wmark, "NEWSWI~")
+  local rest1 = carried[1] and carried[1].text:match("^NEWSWI~%x+~(.*)$") or ""
+  check("linked news: the peer that asks is sent the announcement with our tag as where it is from, and not the ordinary one", #carried == 1 and carried[1].target == "Zoe Alt-Beta" and carried[1].text == "NEWSWI~" .. mac("NEWSWI", me, rest1) .. "~" .. rest1 and rest1:find("~@" .. myTag .. "~For everyone~", 1, true) ~= nil, wsent(wmark, "NEWSWI~"))
+  from("NEWSWQ", "Zoe Alt", wideId); advance(8)
+  check("linked news: one answer per offer: asking again sends nothing more", #whisperSends(wmark, "NEWSWI~") == 1, #whisperSends(wmark, "NEWSWI~"))
+  CORELinkDB.peers["Zed Alt"] = { tag = "ALT", realm = "?", seen = GetTime() - 100 }
+  wmark = #sentAddon
+  for _ = 1, 700 do if #whisperSends(wmark, "NEWSWH~") < 2 then advance(1) end end
+  local second = wsent(wmark, "NEWSWH~")
+  from("NEWSWQ", "Zoe Alt", ""); advance(3)
+  for _, name in ipairs({ "Zoe Alt", "Zed Alt", "Quin Quat" }) do CORELinkDB.peers[name].seen = GetTime() - (name == "Zed Alt" and 100 or 0) end
+  wmark = #sentAddon; advance(700)
+  local third = wsent(wmark, "NEWSWH~")
+  check("linked news: it is offered again until a guild answers that it wants nothing, then no more to that guild", second:find("Zoe Alt>", 1, true) ~= nil and second:find("Quin Quat>", 1, true) ~= nil and third:find("Alt>", 1, true) == nil and third:find("Quin Quat>", 1, true) ~= nil, second .. " // " .. third)
+  for _, name in ipairs({ "Zoe Alt", "Zed Alt", "Quin Quat" }) do CORELinkDB.peers[name].seen = GetTime() - (name == "Zed Alt" and 100 or 0) end
+  CORELinkDB.peers["Quill Quat"] = { tag = "Quat", realm = "?", seen = GetTime() - 100 }
+  wmark = #sentAddon; advance(700)
+  check("linked news: a peer that left two offers unanswered is passed over for another of its guild", wsent(wmark, "NEWSWH~"):find("Quill Quat>", 1, true) ~= nil and wsent(wmark, "NEWSWH~"):find("Quin Quat>", 1, true) == nil, wsent(wmark, "NEWSWH~"))
+  for _, name in ipairs({ "Zoe Alt", "Quin Quat", "Quill Quat" }) do CORELinkDB.peers[name].seen = GetTime() end
+  wmark = #sentAddon
+  NS.NewsSubmit(wideId, "For everyone", "Moved to Monday.", "", "", false, false); advance(30)
+  check("linked news: an edit is offered as the new copy, and stays for the linked guilds", store().items[wideId].wide == true and wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil and wsent(wmark, "NEWSWH~"):find("Zoe Alt>", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
+  for _, name in ipairs({ "Zoe Alt", "Quin Quat", "Quill Quat" }) do CORELinkDB.peers[name].seen = GetTime() end
+  wmark = #sentAddon; NS.NewsLogin(); advance(60)
+  check("linked news: the courier offers soon after login, not only at the ten-minute round", wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
+  guildMsg("PRESENT~0.2.0-test", "Aab Old-Beta"); wmark = #sentAddon
+  NS.NewsSubmit(wideId, "For everyone", "Moved to Tuesday.", "", "", false, true); advance(30)
+  check("linked news: a guildmate ahead of us whose client does not know announcements does not keep ours from offering", #whisperSends(wmark, "NEWSWH~") > 0)
+  guildMsg("NEWSHAVE~0~0~", "Bob-Beta"); guildMsg("PRESENT~0.2.0-test", "Bob-Beta"); wmark = #sentAddon
+  NS.NewsDelete(wideId); advance(30)
+  check("linked news: one client offers: the first of those that know announcements", store().items[wideId].deleted == true and store().items[wideId].wide == true and #whisperSends(wmark, "NEWSWH~") == 0)
+  myRank = 3; advance(130)
+
+  -- not in a guild
+  IsInGuild = function() return false end
+  out = lines(function() NS.ShowNews() end)
+  check("news: without a guild there is nothing to show or send, and no error", out:find("you are not in a guild", 1, true) ~= nil and NS.NewsUnread() == 0 and NS.NewsPost("T", "b") == nil and NS.NewsDigests() == nil and pcall(advance, 61), out)
+  IsInGuild = function() return true end
 end
 
 print(string.format("\n%d checks, %d failed", checks, failures))

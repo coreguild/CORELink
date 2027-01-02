@@ -53,6 +53,10 @@ Members with CORELink can see messages from linked guilds in their guild chat wi
 
 ## Get help
 
+## Guild announcements
+
+Officers can post announcements to their own guild with `/corenews`. Members see unread announcements in a window at login, on the minimap button, and with `/corenews` at any time. Members who were offline get them from the next guildmate who is online. See [the commands](docs/COMMANDS.md#read-and-write-guild-announcements-core-news). An officer can mark an announcement important: members then confirm that they read it, and officers see who did. An announcement can also go to every linked guild, where it is shown with your guild's tag once an officer of that guild approves it.
+
 If chat isn't coming through, start with the [troubleshooting guide](docs/TROUBLESHOOTING.md). If you need to ask for help, type `/cl report` and share the report from the copy box. It includes your addon version and connection status.
 
 See the [command reference](docs/COMMANDS.md) for commands to check linked guilds, set a nickname, mute a guild, or turn CORELink off.

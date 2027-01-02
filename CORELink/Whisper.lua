@@ -7,7 +7,8 @@
 -- Packets (whisper addon channel): HELLO~tag~realm~guild, PEER~tag~realm~guild (the answer),
 -- DIR~name@realm@tag@guild;... (gossip), WB~<packet> (a carried line).
 -- Provides NS.peers, NS.LoadPeers, NS.LivePeer, NS.NotePeer, NS.IsCourier, NS.Courier, NS.Hello, NS.ForgetHello,
--- NS.WhisperAvailable, NS.WhisperOut, NS.OnWhisperAddon, NS.PeerName, NS.whisperStats, NS.PEER_ONLINE_SECS.
+-- NS.WhisperAvailable, NS.WhisperOut, NS.OnWhisperAddon, NS.PeerName, NS.whisperStats, NS.PEER_ONLINE_SECS,
+-- NS.QueueWhisper, NS.BestPeers.
 -- There is no /who lookup of other guilds: the game blocks C_FriendList.SendWho outside a keypress.
 local _, NS = ...
 local Debug, Locked, IsMe, MyName, MyRealm, GetTag = NS.Debug, NS.Locked, NS.IsMe, NS.MyName, NS.MyRealm, NS.GetTag
@@ -62,6 +63,8 @@ local function QueueWhisper(target, text)
   if not NS.WhisperAvailable() then return end
   NS.whisperQueue[#NS.whisperQueue + 1] = { target = target, text = text }
 end
+
+NS.QueueWhisper = QueueWhisper
 
 function NS.PeerName(key) return (key:match("^([^-]+)")) or key end
 local PeerName = NS.PeerName
@@ -154,16 +157,21 @@ local function Reroute(key, tag)
     other and ("sent on to " .. PeerName(other)) or "lost, no other live peer in <" .. tostring(tag) .. ">")
 end
 
+-- The freshest live peer of every guild but the one with that tag: tag -> whisper target.
+function NS.BestPeers(exceptTag)
+  local now, best = GetTime(), {}
+  for key, p in pairs(peers) do
+    local fresher = not best[p.tag] or p.seen > peers[best[p.tag]].seen
+    if p.tag ~= exceptTag and Live(p, now) and fresher then best[p.tag] = key end
+  end
+  return best
+end
+
 -- The courier carries a guildmate's line: one whisper to the freshest live peer of every other guild.
 function NS.WhisperOut(id, tag, text)
   local db = NS.db
   if not db or db.whisper == false or not NS.WhisperAvailable() then return end
-  local now, best = GetTime(), {}
-  for key, p in pairs(peers) do
-    local fresher = not best[p.tag] or p.seen > peers[best[p.tag]].seen
-    if p.tag ~= tag and Live(p, now) and fresher then best[p.tag] = key end
-  end
-  for peerTag, key in pairs(best) do
+  for peerTag, key in pairs(NS.BestPeers(tag)) do
     QueueWhisper(key, "WB" .. SEP .. text)
     stats.sent = stats.sent + 1
     Debug("carried %s to %s <%s>", id, PeerName(key), peerTag)

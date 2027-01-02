@@ -46,6 +46,22 @@ The courier is the addon user who carries messages from guildmates without COREL
 | `/cl who` | Removed in 0.2.1. It only says so. |
 | `/cl hello <First Surname>` | Contacts an addon user in another guild by character name. They appear in `/cl peers` once they answer. |
 
+## Read and write guild announcements (CORE News)
+
+Officers post announcements for their own guild. Everyone in the guild with CORELink gets them. Members who were offline get them from the next guildmate who is online. Read status is shared by all your characters on the account.
+
+| Command | What it does |
+|---|---|
+| `/corenews` | Opens or closes the announcements window. Opening an announcement marks it read. An important one also has an **I have read this** button. `/cl news` does the same. |
+| `/corenews popup on/off` | Controls whether the window opens by itself at login when something is unread or an important announcement is not confirmed. This is on by default. |
+| `/corenews button on/off` | Shows or hides the minimap button. The button shows how many announcements are unread or wait to be confirmed. |
+
+Officers (the guild master and every rank at or above the officer rank on the CORELink line) also see **New announcement**, **Edit** and **Delete** in the window. An announcement can carry an event date and time. Members see it at login on the day, and get a reminder 15 minutes before it starts. The 20 newest announcements are kept, for 90 days.
+
+An officer can tick **Important** in the editor. Members then have to click **I have read this**; until they do, the window opens at every login. Officers see in the window who confirmed, with their CORELink nickname if they set one, and who of the members seen with the addon has not. A `*` marks a name that another member's client passed on while the officer was offline. Members without CORELink cannot confirm and are not listed.
+
+An officer can also tick **Also for the linked guilds**. The announcement then goes to every linked guild, marked with your tag. In each of those guilds the officers see it first, marked as waiting; the members see it once one of their own officers clicks **Approve for our guild**. Officers also see which character delivered it. An officer can click **Reject** instead, also after it was approved: then nobody in the guild sees that announcement, and it cannot be brought back unless the other guild edits it. If it is edited later, the new text waits for approval again. Only your guild's officers can edit or delete it. It reaches another guild when one addon user of each guild is online at the same time; CORELink keeps offering it until then. Confirmations of an important announcement stay inside each guild.
+
 ## Control Community mirroring
 
 | Command | What it does |

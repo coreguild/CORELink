@@ -47,6 +47,15 @@ as `NS.Name()` when called.
 | `Report.lua` | `/cl report`, `/cl guilds`, `/cl peers`. |
 | `Members.lua` | `/cl members`: the link channel's member list from the game, grouped by guild. |
 | `Suspects.lua` | `/cl suspects`: lines the relay did not believe, kept in the saved variables with who delivered them. |
+| `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
+| `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
+| `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK`, `NEWSACKH` and `NEWSACKS` packets, and the names of who confirmed, which every client keeps and hands on. |
+| `NewsMac.lua` | HMAC-SHA-256 keyed with the link channel's name and password: the check value on what one guild's client whispers to another's about announcements. |
+| `NewsApprove.lua` | Another guild's announcement waits for an officer of this guild: who approved which copy, the `NEWSOK`, `NEWSNO` and `NEWSOKQ` packets. |
+| `NewsLink.lua` | Announcements for linked guilds: the courier's offer by whisper (`NEWSWH`, `NEWSWQ`, `NEWSWI`), and what a peer takes and hands to its own guild. |
+| `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
+| `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
+| `NewsAlerts.lua` | The window at login when something is unread, the chat line for news that arrives later, event reminders, the minimap button, `/corenews`. |
 | `Commands.lua` | Every other `/cl` command, one function each, the dispatcher, the help line built from the command table. |
 
 Limits, enforced by `tests/run.sh`: a file is at most 400 lines, a function at most 40, a line at most 120.
@@ -128,11 +137,57 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | guild | `NICK~name`, `NREQ` | nickname, request for nicknames |
 | guild | `LINE~<CL4 packet>` | a carried line fanned out to guildmates |
 | guild | `ECHO~id` | this client is echoing that line |
+| guild | `NEWSITEM~id~rev~part~parts~<piece>` | one piece of an announcement; the pieces joined are `author~by~at~mod~event~flags~title~body` |
+| guild | `NEWSHAVE~floor~ceil~id.rev.age,...` | the announcements the sender holds, newest first; `age` is `mod - at`; a long list is several messages, each covering the dates after `floor` and before `ceil` |
+| guild | `NEWSACK~id.rev.age,...` | the sender confirmed these copies of important announcements (`age` as in `NEWSHAVE`) |
+| guild | `NEWSACKH~id.rev.age.n.hash,...` | the sender holds `n` names of who confirmed the current copy of each important announcement; `hash` is of those names, sorted |
+| guild | `NEWSACKS~id~rev.age~name,name,...` | names the sender holds of who confirmed that copy |
+| guild | `NEWSOK~officer~id.rev.age,...` | that officer approved these copies of another guild's announcements for this guild |
+| guild | `NEWSNO~officer~id.rev.age,...` | that officer rejected these copies: nobody in this guild sees them |
+| guild | `NEWSOKQ~id.rev.age,...` | the sender holds these copies unapproved and asks who knows of an approval |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
 | whisper | `WB~<CL4 packet>` | a carried line |
+| whisper | `NEWSWH~mac~id.rev.age,...` | the sender's guild has these announcements for linked guilds |
+| whisper | `NEWSWQ~mac~id,id,...` | the answer: the ones the receiver's guild wants (none: it has them) |
+| whisper | `NEWSWI~mac~id~rev~part~parts~<piece>` | one piece of one, packed as in `NEWSITEM` with `@TAG` in the flags |
 
 These formats cannot change while a release that reads them is still supported: see the next section.
+
+## Announcements (CORE News)
+
+An officer writes an announcement in the window (`NewsEdit.lua`). `News.lua` gives it an id, revision 1, the
+time, and the officer's name, stores it in `CORENewsDB` and hands it to `NewsSync.lua`, which cuts it into
+`NEWSITEM` pieces and sends them to the guild one a second. Guild addon messages need no keypress and reach
+every realm, so nothing here touches the link channel or other guilds.
+
+Every guildmate's client puts the pieces together and takes the announcement if it is well-formed, not from
+more than five minutes in the future, not older than 90 days, newer than the copy it holds (a higher `rev`; for the same `rev`, the later
+`mod`), and made by someone who is an officer on its own roster (`NS.IsOfficer`, a rank at or below the
+officer rank of the Guild Info line). A client remembers the officers its roster showed (`officers` in
+`CORENewsDB`, at most 60 per guild), because a roster may list only who is online: an officer the roster no
+longer shows is still taken for one for 30 days (`NS.NewsIsOfficer`). One the roster shows below the officer
+rank is forgotten at once, and so is one missing from a complete read that names offline members, since that
+read covers everyone and they have left the guild. An edit is the next `rev`; a deletion is a `rev` with the `D` flag and no
+text, kept as a marker so the deletion spreads. Each client keeps the 20 newest (markers included) and drops
+what is past 90 days at login and every ten minutes. A revision more than 100 past the copy a client holds is
+taken only from its author, so nobody else can post a number that later edits cannot top.
+
+Members who were offline catch up from guildmates. Every client sends `NEWSHAVE` 30 seconds after login and
+every ten minutes, unless a guildmate just sent the same list. A client that holds something the sender
+lacks sends it after a random 1 to 10 seconds, unless a guildmate began sending it during that wait. Once a
+client's first piece has left, it sends the rest whatever it hears. A client that lacks something the sender
+holds answers with its own list, once per copy, and is sent it the same way. The list carries `age` so that
+two copies with the same `rev` are told apart.
+
+A reader cannot verify the officer. Guild addon messages name their sender, but an announcement handed on names
+its officer only in its text, so a guildmate with a changed addon can hand on an announcement that claims an
+officer wrote it. Twenty such announcements dated now would also push every real one out of the 20 kept.
+Players outside the guild cannot, because the guild addon channel reaches only the guild. The log (`/cl report`) names who
+delivered each announcement taken.
+
+Read status (`read[id] = rev`), the reminders already given and the settings are in `CORENewsDB`, which is
+saved for the account, not per character, and keyed by guild name.
 
 ## Frozen formats
 
@@ -149,6 +204,111 @@ dropped) and those clients will never change. What they read and write is frozen
   start, to hide it and to keep its courier from carrying it back out;
 * the Guild Info line `CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]`;
 * the saved variables `CORELinkDB` as 0.2.2 wrote them.
+
+### Important announcements
+
+An officer can mark an announcement important (the `I` flag in the `NEWSITEM` flags field). Each account
+then has to confirm it with the button in the window: reading is not enough, the window opens at every login
+until it is done, and an edit asks again. `store.acked[id]` holds the copy the account confirmed, as
+`rev.age`: two officers' edits can carry the same `rev`, and a confirmation is of one text. Confirming also
+marks it read, and is sent even with the addon switched off.
+
+A client sends `NEWSACK` when its player confirms and 40 seconds after every login (so every character of
+the account is counted). The name is the sender the game reports; a client's own name gets on its list when
+its own message comes back from the guild channel. Every client keeps the names and hands them on, so an
+officer who was offline learns them from whoever is online. Names heard from the member's own client are in
+`store.acks[id]`, names a guildmate handed on in `store.told[id]`; each holds at most 1000 per announcement
+and is dropped with the announcement.
+
+* Ten seconds after that login step, and ten seconds after an important announcement reaches it, a client
+  sends `NEWSACKH`: for each important announcement, how many names it holds for the current copy and a hash
+  of them.
+* A client that hears a `NEWSACKH` entry different from its own, for a copy it holds, sends its names in
+  `NEWSACKS` if it holds as many or more. It waits a random time first (longer the more addon users it has
+  seen, at most about a minute), sends one message a second while its send queue is short, leaves out every
+  name anyone sent since that `NEWSACKH` arrived, and mostly stands back while a guildmate is sending.
+* If it holds fewer, it answers with its own `NEWSACKH` entry so that the other side sends, unless it holds
+  that many by then or a guildmate holding the same names answered first.
+* A client that hears `NEWSACKS` keeps the names and then sends those it holds that nobody sent since the
+  names started going by.
+
+A handed-on name is taken on the sender's word, like a handed-on announcement: any guildmate can send one
+for someone who did not confirm, with a one-line script. So the officers' list marks handed-on names with
+`*`, and they are kept apart so that they cannot fill the table against names heard directly. A name must
+pass `NS.ValidName` on both paths, so every client counts the same names. Names travel as the game shows them to the client, the same way
+`by` does in `NEWSITEM`. Only officers are shown the list: who confirmed the current copy, and who of the
+guildmates seen with the addon this session has not. Members without the addon cannot confirm and cannot be
+listed.
+
+### Announcements for linked guilds
+
+An officer can mark an announcement for the linked guilds too (`wide`, the `W` flag). Every linked guild
+shows it: a linked guild is one whose clients know the link channel's name and password, and there is no
+list to keep. Each of the three whisper kinds carries a check value, `NS.NewsMac` (`NewsMac.lua`): the first
+16 hex characters of HMAC-SHA-256, keyed with the lower-cased channel name and the password, over the packet
+kind, the sender's name and the rest of the message. A client without the password cannot make one, and a
+message heard from one player cannot be sent again by another. Two limits: every member of every linked
+guild has the key, and a peer's guild is what its `HELLO` said, so a member of one linked guild can pose as
+another's courier; and a channel without a password gives no protection at all. The game's `bit` library is
+needed; without it nothing is sent or taken.
+
+One client per guild offers its guild's own `wide` announcements to one live peer of every other guild: the
+alphabetically first of the addon users seen in the last six minutes whose client has sent an announcement
+packet (the chat courier may run a release without the feature). It sends
+`NEWSWH~mac~id.rev.age,...`, 15 seconds after one is posted or edited and every ten minutes, until that
+guild's peer answers the same list with an empty `NEWSWQ`. Before the offer the courier looks up the link
+channel's members and greets the ones whose guild it does not know (`NS.FindPeers`), and sends the chosen
+peer its own `HELLO`, so that each side knows the other's tag. The peer is the freshest one that did not
+leave an offer unanswered in the last hour, so a peer on an older release does not block its guild.
+
+The peer answers `NEWSWQ~mac~id,id,...` with the ones its guild lacks or holds an older copy of from that
+same guild; a copy it asked for and did not get is asked for again after a minute. The courier sends each as
+`NEWSWI~mac~id~rev~part~parts~<piece>` (packed as in `NEWSITEM`, with `@TAG` naming the courier's guild),
+one answer per offer, from its own queue of at most 400 pieces at one a second, so carried chat is not held
+up; in chat lockdown the pieces wait. A peer that is still waiting for what it asked does not answer
+"nothing wanted", and does not keep the deletion of an announcement it never held. The peer takes an announcement only if its `from` is the tag it knows the whisperer by, then hands it to
+its own guild as `NEWSITEM`, where the usual sync spreads it.
+
+Rules that hold on every client: an item with `from` is never offered onward and cannot be edited or deleted
+outside the guild that wrote it; a copy never replaces one with a different `from` (none included), so no
+guild can change another's announcement; the store keeps twenty of a guild's own and twenty per other guild (sixty
+from other guilds at most), so none crowds out another. Confirmations of an important announcement stay inside each guild.
+
+### Approval by the receiving guild's officers
+
+Another guild's announcement is stored and handed on as soon as it arrives, but `NS.NewsList` shows it to
+members only once an officer of their own guild approved it (`NewsApprove.lua`, `store.ok[id] = { copy, by }`).
+Until then officers see it marked as waiting, with an **Approve for our guild** button; it is not unread, does
+not pop up and asks for no confirmation on a member's client. The approval names the copy (`rev.age`), so an
+edit made in the other guild waits again, and each receiving guild approves for itself.
+
+The officer's client sends `NEWSOK~officer~id.rev.age`. A client that holds a waiting copy sends `NEWSOKQ`
+45 seconds after login and every ten minutes, unless a guildmate asked about the same copy in the last ten
+minutes; a client that knows the approval answers with `NEWSOK` after one to five seconds, unless a guildmate
+answered first. When an approval makes a held copy visible, the client treats the announcement as newly
+arrived.
+
+An officer can also reject a copy, waiting or already approved (`NEWSNO`, `store.ok[id].no`). A rejected
+copy shows to nobody in the guild, officers included, and stays stored so it is not fetched again. A
+rejection is final for its copy: it replaces an approval and an approval never replaces it; a client that
+hears `NEWSOK` for a copy it knows as rejected answers `NEWSNO`. A copy edited in the other guild waits for
+a decision again.
+
+An approval or rejection is believed when the officer it names is an officer on the roster, whoever hands it on, the same
+rule as for the guild's own announcements. So approval stops members of other linked guilds from putting an
+announcement in front of this guild's members. It does not stop a guildmate with a changed client, who could
+already forge the guild's own announcements. A forged edit or deletion from another linked guild can still
+hide an approved announcement until an officer approves again.
+
+To help the officer decide, the client that takes an announcement by whisper records the character that
+sent it (`item.via`; the game names a whisper's sender, so this is not the sender's claim) and hands it on
+inside the flags field of `NEWSITEM` as `@TAG Name`. Officers see "Delivered by Name"; on a client that got
+it from a guildmate the line adds "says a guildmate's client" (`item.direct` is set only where the whisper
+arrived, and is never sent).
+
+`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS`, `NEWSOK`, `NEWSNO`, `NEWSOKQ`, the whisper kinds `NEWSWH`, `NEWSWQ`, `NEWSWI`
+and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
+with the first release that carries them.
 
 New data never goes inside an existing format. It travels in:
 

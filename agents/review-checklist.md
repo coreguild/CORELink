@@ -21,7 +21,7 @@ in the harness; this review is about what it does to a player's client at 8 PM o
 5. **Guild Info line format changes** that stop existing lines from parsing. The GM should never have to repaste.
 6. **Chat spam to the player.** New `Print` calls on timers, on every roster update, or on every incoming packet.
    Diagnostics belong behind `/cl` status, not in the chat stream.
-7. **Writes to Blizzard frames or saved variables that are not ours.** Only `CORELinkDB`.
+7. **Writes to Blizzard frames or saved variables that are not ours.** Only `CORELinkDB` and `CORENewsDB`.
 
 ## Must check
 

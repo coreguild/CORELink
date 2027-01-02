@@ -3,7 +3,7 @@
 -- guild runs the addon, which elects the courier), and the dispatcher for packets on the guild addon channel
 -- (NICK, NREQ, PRESENT here; LINE registers from Relay.lua). Guild addon messages cross realms. PRESENT carries
 -- the sender's version, which is how a client learns that a newer release exists: addons cannot reach the web.
--- Provides NS.RefreshRoster, NS.LearnMyNameFromRoster, NS.IsGuildmate, NS.OfficerRankName, NS.ClassOf,
+-- Provides NS.RefreshRoster, NS.LearnMyNameFromRoster, NS.IsGuildmate, NS.OfficerRankName, NS.IsOfficer, NS.ClassOf,
 -- NS.SendGuildAddon, NS.BroadcastNick, NS.SendPresence, NS.IsAddonUser, NS.OnGuildAddon, NS.addonUsers,
 -- NS.IsNewerVersion, NS.newest.
 local _, NS = ...
@@ -50,16 +50,19 @@ local function PruneNicks()
 end
 
 -- Read the roster: ranks, guids, and our own full name when our GUID is in it. False when it was empty.
+-- News.lua is told what was read, and whether the read plainly covers offline members too (it was complete
+-- and named one): it remembers the officers, in case this client lists only who is online.
 function NS.RefreshRoster()
   if not IsInGuild() then return false end
   local n = GetNumGuildMembers() or 0
   if n == 0 then return false end
   wipe(rankOf); wipe(rankNameOf)
-  local read = 0
+  local read, sawOffline = 0, false
   for i = 1, n do
-    local name, rankName, rankIndex, _, _, _, _, _, _, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+    local name, rankName, rankIndex, _, _, _, _, _, online, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
     if not name then break end
     read = read + 1
+    if online == false then sawOffline = true end
     name = Ambiguate(name, "none")
     rankOf[name] = rankIndex
     rankNameOf[name] = rankName
@@ -67,6 +70,7 @@ function NS.RefreshRoster()
     if NS.me.guid and guid and not issecret(guid) and guid == NS.me.guid then NS.LearnMyName(name) end
   end
   if read == n then PruneNicks() end   -- a roster that stopped short says nothing about who left
+  if NS.NewsRosterRead then NS.NewsRosterRead(rankOf, read == n and sawOffline) end
   return true
 end
 
@@ -98,6 +102,17 @@ function NS.OfficerRankName(author)
   if rank == nil or rank > (db.officerRank or 1) then return nil end
   rankName = (type(rankName) == "string" and rankName ~= "") and rankName or "Officer"
   return (rankName:gsub("[~|]", "")):sub(1, 20)
+end
+
+-- At or above the officer cutoff by guild rank, whatever the display settings say. Someone who is not on
+-- the roster is not an officer.
+function NS.IsOfficer(name)
+  local rank = rankOf[name]
+  if IsMe(name) then
+    local _, _, mine = GetGuildInfo("player")
+    rank = mine
+  end
+  return type(rank) == "number" and rank <= ((NS.db and NS.db.officerRank) or 1)
 end
 
 ---------------------------------------------------------------- guild addon channel

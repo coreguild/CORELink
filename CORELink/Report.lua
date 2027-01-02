@@ -89,6 +89,7 @@ local function BuildReport()
     RelaySummary(),
     WhisperSummary(),
     EchoSummary(),
+    NS.NewsSummary(),
     "debug " .. tostring(db.debug == true),
     "log: " .. (#NS.debugLog > 0 and table.concat(NS.debugLog, " / ") or "empty"),
   }, " | ")
