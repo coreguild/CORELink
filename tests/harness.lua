@@ -1804,14 +1804,9 @@ else
   check("news: the player confirms once, and the guild is told which revision", did == true and NS.NewsAcknowledge("1a1a0001") == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and NS.NewsPending() == 0, acksSent(amark))
   popups = NS.news.popups
   NS.NewsLogin(); amark = #sentAddon; advance(70)
-  check("news: once confirmed the window stays closed at login, and the login repeats what this account confirmed", NS.news.popups == popups and NS.news.open == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and #guildSends(amark, "NEWSACKQ") == 0, acksSent(amark))
-  advance(60); amark = #sentAddon
-  guildMsg("NEWSACKQ", "Dora-Beta"); advance(35)
-  check("news: a member asking who confirmed is not answered", #guildSends(amark, "NEWSACK") == 0)
-  guildMsg("NEWSACKQ", "Bob-Beta"); guildMsg("NEWSACKQ", "Tanner-Beta"); advance(35)
-  check("news: officers asking are answered once between them, within thirty seconds", acksSent(amark) == "NEWSACK~1a1a0001.1.1", acksSent(amark))
+  check("news: once confirmed the window stays closed at login, and the login repeats what this account confirmed", NS.news.popups == popups and NS.news.open == false and acksSent(amark) == "NEWSACK~1a1a0001.1.1" and #guildSends(amark, "NEWSACKH~1a1a0001.1.1.1.") == 1, acksSent(amark))
   guildMsg("NEWSACK~1a1a0001.1.1", "Dora-Beta")
-  check("news: a member's client does not keep who confirmed", next(store().acks) == nil)
+  check("news: every client keeps who confirmed, to hand it on", store().acks["1a1a0001"].Dora == "1.1" and store().acks["1a1a0001"][me] == "1.1")
   deliver(item("1a1a0001", 2, "Bob", "New loot rules", "Read them again.", { important = true }), "Bob-Beta"); advance(10)
   check("news: an edit of an important announcement asks again", NS.NewsNeedsAck(store().items["1a1a0001"]) == true)
   NS.ShowNews("1a1a0001"); NS.NewsAcknowledge("1a1a0001")
@@ -1828,21 +1823,49 @@ else
   myRank = 1
   guildMsg("PRESENT~0.2.0-test", "Dora-Beta"); guildMsg("PRESENT~0.2.0-test", "Tanner-Beta")
   guildMsg("NEWSACK~1a1a0001.2.52", "Dora-Beta")
-  check("news: a confirmation of another copy does not count for this one", #NS.NewsAckedBy(store().items["1a1a0001"]) == 0 and table.concat(NS.NewsNotAcked(store().items["1a1a0001"]), ","):find("Dora", 1, true) ~= nil)
+  check("news: a confirmation of another copy does not count for this one", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == me and table.concat(NS.NewsNotAcked(store().items["1a1a0001"]), ","):find("Dora", 1, true) ~= nil)
   guildMsg("NEWSACK~1a1a0001.3.3,1a1a0002.1.1,zzzz,ffff0009.1.1,1a1a0001.2", "Dora-Beta")
-  check("news: an officer's client keeps who confirmed, and nothing for an ordinary or unknown announcement", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == "Dora" and store().acks["1a1a0002"] == nil and store().acks.ffff0009 == nil)
+  check("news: a confirmation is kept, and nothing for an ordinary or unknown announcement", table.concat(NS.NewsAckedBy(store().items["1a1a0001"]), ",") == "Dora," .. me and store().acks["1a1a0002"] == nil and store().acks.ffff0009 == nil)
   guildMsg("NICK~Dee", "Dora-Beta")
   local seen = NS.NewsAckText(store().items["1a1a0001"])
-  check("news: the officer is shown who confirmed, with their CORELink nickname, and who of those with the addon has not", seen:find("Confirmed by 1:|r Dora (Dee)", 1, true) ~= nil and seen:find("Not yet", 1, true) ~= nil and seen:find("Tanner", 1, true) ~= nil and seen:match("Not yet.*Dora") == nil, seen)
+  check("news: the officer is shown who confirmed, with their CORELink nickname, and who of those with the addon has not", seen:find("Confirmed by 2:|r Dora (Dee), " .. me, 1, true) ~= nil and seen:find("Not yet", 1, true) ~= nil and seen:find("Tanner", 1, true) ~= nil and seen:match("Not yet.*Dora") == nil, seen)
   amark = #sentAddon
   local vote = NS.NewsSubmit(nil, "Vote by Friday", "On the forum.", "", "", true); advance(8)
   check("news: an officer posts an important announcement, confirmed by its author from the start", vote ~= nil and store().items[vote].important == true and NS.NewsNeedsAck(store().items[vote]) == false and table.concat(NS.NewsAckedBy(store().items[vote]), ",") == me and acksSent(amark) == "NEWSACK~" .. vote .. ".1.0" and guildSends(amark, "NEWSITEM~" .. vote)[1]:find("~I~Vote by Friday~", 1, true) ~= nil, acksSent(amark))
   check("news: an edit in the editor can make it ordinary again", NS.NewsSubmit(vote, "Vote by Friday", "On the forum.", "", "", false) == vote and store().items[vote].important == nil)
+  -- handing on who confirmed
+  local rules3 = store().items["1a1a0001"]
+  local function sentNames() return table.concat(guildSends(amark, "NEWSACKS~"), " | ") end
   advance(60); NS.NewsLogin(); amark = #sentAddon; advance(70)
-  check("news: an officer's client asks at login who confirmed", #guildSends(amark, "NEWSACKQ") == 1, #guildSends(amark, "NEWSACKQ"))
+  local mine = (guildSends(amark, "NEWSACKH~")[1] or ""):match("1a1a0001%.3%.3%.2%.%x+")
+  check("news: at login the client says how many names it holds for each important announcement, and sends none", mine ~= nil and #guildSends(amark, "NEWSACKH~") == 1 and sentNames() == "", table.concat(guildSends(amark, "NEWSACKH~"), " | "))
+  mine = mine or "none"
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~" .. mine, "Tanner-Beta"); advance(60)
+  check("news: a guildmate who holds the same names is sent nothing", #guildSends(amark, "NEWSACK") == 0)
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Tanner-Beta"); guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); advance(60)
+  check("news: a guildmate who holds fewer names is sent ours, once", #guildSends(amark, "NEWSACKS~") == 1 and sentNames():find("^NEWSACKS~1a1a0001~3%.3~") ~= nil and sentNames():find("Dora", 1, true) ~= nil and sentNames():find(me, 1, true) ~= nil, sentNames())
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Tanner-Beta"); guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Bob-Beta"); advance(60)
+  check("news: a guildmate who holds more names is answered with what we hold, once, so they send theirs", table.concat(guildSends(amark, "NEWSACK"), " | ") == "NEWSACKH~" .. mine, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.7.0badf00d", "Tanner-Beta"); guildMsg("NEWSACKH~" .. mine, "Dora-Beta"); advance(60)
+  check("news: and not answered when a guildmate holding the same names already did", #guildSends(amark, "NEWSACK") == 0, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKS~1a1a0001~3.3~Tanner,Carol Reed,Bad|Name,x", "Tanner-Beta"); guildMsg("NEWSACKS~1a1a0001~2.52~Old Copy", "Tanner-Beta"); advance(60)
+  local want = { "Tanner", "Carol Reed", "Dora", me }; table.sort(want)
+  check("news: names a guildmate hands on are kept, for the copy we hold and only if they are names", table.concat(NS.NewsAckedBy(rules3), ",") == table.concat(want, ","), table.concat(NS.NewsAckedBy(rules3), ","))
+  check("news: and the names we hold that were not among them follow", #guildSends(amark, "NEWSACKS~") == 1 and sentNames():find("Dora", 1, true) ~= nil and sentNames():find(me, 1, true) ~= nil and sentNames():find("Tanner", 1, true) == nil and sentNames():find("Carol", 1, true) == nil, sentNames())
+  advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); guildMsg("NEWSACKS~1a1a0001~3.3~Tanner,Carol Reed,Dora," .. me, "Tanner-Beta"); advance(60)
+  check("news: names a guildmate sent while we waited are not sent again", sentNames() == "", sentNames())
+  CORELinkDB.enabled = false; advance(130); amark = #sentAddon
+  guildMsg("NEWSACKH~1a1a0001.3.3.0.00001505", "Bob-Beta"); advance(60)
+  check("news: with the addon switched off nothing is handed on", #guildSends(amark, "NEWSACK") == 0)
+  CORELinkDB.enabled = true
   advance(60); amark = #sentAddon
   deliver(item("1a1a0003", 1, "Bob", "Arrived after login", "x", { important = true }), "Bob-Beta"); deliver(item("1a1a0004", 1, "Bob", "And another", "x", { important = true }), "Bob-Beta"); advance(15)
-  check("news: an important announcement that reaches an officer later makes the client ask who confirmed, once", #guildSends(amark, "NEWSACKQ") == 1, #guildSends(amark, "NEWSACKQ"))
+  check("news: an important announcement that arrives later makes the client say what it holds, once, so guildmates send who confirmed", #guildSends(amark, "NEWSACKH~") == 1 and guildSends(amark, "NEWSACKH~")[1]:find("1a1a0003.1.1.0.", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSACKH~"), " | "))
   for i = 1, 1100 do guildMsg("NEWSACK~1a1a0001.3.3", "Filler" .. i .. "-Beta") end
   local kept1 = 0 for _ in pairs(store().acks["1a1a0001"]) do kept1 = kept1 + 1 end
   check("news: the names kept for one announcement are capped", kept1 == 1000, kept1)

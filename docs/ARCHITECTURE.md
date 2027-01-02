@@ -48,7 +48,7 @@ as `NS.Name()` when called.
 | `Members.lua` | `/cl members`: the link channel's member list from the game, grouped by guild. |
 | `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
 | `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
-| `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK` and `NEWSACKQ` packets, and the names an officer's client keeps of who confirmed. |
+| `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK`, `NEWSACKH` and `NEWSACKS` packets, and the names of who confirmed, which every client keeps and hands on. |
 | `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
 | `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
 | `NewsAlerts.lua` | The window at login when something is unread, the chat line for news that arrives later, event reminders, the minimap button, `/corenews`. |
@@ -136,7 +136,8 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | guild | `NEWSITEM~id~rev~part~parts~<piece>` | one piece of an announcement; the pieces joined are `author~by~at~mod~event~flags~title~body` |
 | guild | `NEWSHAVE~floor~ceil~id.rev.age,...` | the announcements the sender holds, newest first; `age` is `mod - at`; a long list is several messages, each covering the dates after `floor` and before `ceil` |
 | guild | `NEWSACK~id.rev.age,...` | the sender confirmed these copies of important announcements (`age` as in `NEWSHAVE`) |
-| guild | `NEWSACKQ` | an officer asks every client to send its `NEWSACK` again |
+| guild | `NEWSACKH~id.rev.age.n.hash,...` | the sender holds `n` names of who confirmed the current copy of each important announcement; `hash` is of those names, sorted |
+| guild | `NEWSACKS~id~rev.age~name,name,...` | names the sender holds of who confirmed that copy |
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
 | whisper | `WB~<CL4 packet>` | a carried line |
@@ -202,17 +203,29 @@ until it is done, and an edit asks again. `store.acked[id]` holds the copy the a
 `rev.age`: two officers' edits can carry the same `rev`, and a confirmation is of one text. Confirming also
 marks it read, and is sent even with the addon switched off.
 
-A client sends `NEWSACK` when its player confirms, 40 seconds after every login, and 2 to 30 seconds after
-an officer's `NEWSACKQ`, which an officer's client sends at login when it holds an important announcement,
-and ten seconds after one reaches it later.
-Only a client whose player is an officer keeps the names (`store.acks[id]`, at most 1000 per announcement,
-dropped with the announcement). The name is the sender the game reports, so nobody confirms for someone
-else. The officer's window lists who confirmed the current revision, and who of the guildmates seen with
-the addon this session has not. Members without the addon cannot confirm and cannot be listed. An officer
-learns of a confirmation only while online at the same time as the member, at the moment or at either
-one's next login.
+A client sends `NEWSACK` when its player confirms and 40 seconds after every login (so every character of
+the account is counted). The name is the sender the game reports. Every client keeps the names
+(`store.acks[id]`, at most 1000 per announcement, dropped with the announcement) and hands them on, so an
+officer who was offline learns them from whoever is online:
 
-`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKQ` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
+* Ten seconds after that login step, and ten seconds after an important announcement reaches it, a client
+  sends `NEWSACKH`: for each important announcement, how many names it holds for the current copy and a hash
+  of them.
+* A client that hears a `NEWSACKH` entry different from its own, for a copy it holds, sends its names in
+  `NEWSACKS` if it holds as many or more. It waits a random time first (longer the more addon users it has
+  seen), sends one message a second, leaves out every name anyone sent in the last two minutes, and mostly
+  stands back while a guildmate is sending.
+* If it holds fewer, it answers with its own `NEWSACKH` entry so that the other side sends, unless the names
+  arrived meanwhile or a guildmate holding the same names answered first.
+* A client that hears `NEWSACKS` keeps the names and then sends those it holds that nobody sent.
+
+A handed-on name is taken on the sender's word, like a handed-on announcement: a guildmate with a changed
+addon can name someone who did not confirm. Names travel as the game shows them to the client, the same way
+`by` does in `NEWSITEM`. Only officers are shown the list: who confirmed the current copy, and who of the
+guildmates seen with the addon this session has not. Members without the addon cannot confirm and cannot be
+listed.
+
+`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
 with the first release that carries them.
 
 New data never goes inside an existing format. It travels in:

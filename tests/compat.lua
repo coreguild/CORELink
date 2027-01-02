@@ -656,7 +656,7 @@ guildInfo("CORELink: CompatLink pw1 ALFA 1 later=thing echo=on guilds=Bravo Guil
   "channel=CompatLink password=pw1 tag=ALFA officerRank=1 club=nil echo=true guilds=Bravo Guild")
 
 ---------------------------------------------------------------- CORE News: packet kinds the release does not know
--- Announcements travel as NEWSITEM, NEWSHAVE, NEWSACK and NEWSACKQ on the guild addon channel. The release
+-- Announcements travel as NEWSITEM, NEWSHAVE, NEWSACK, NEWSACKH and NEWSACKS on the guild addon channel. The release
 -- reads the leading letters as the kind and must ignore them all.
 do
   local from = w.tick()
@@ -665,7 +665,8 @@ do
   w.addon(mia, "CORELink", "NEWSITEM~0a0b0c0d~1~1~1~Mia Moss~Mia Moss~1~1~~~Raid night~Bring flasks", "GUILD")
   w.addon(mia, "CORELink", "NEWSHAVE~0~0~0a0b0c0d.1.0", "GUILD")
   w.addon(mia, "CORELink", "NEWSACK~0a0b0c0d.1", "GUILD")
-  w.addon(mia, "CORELink", "NEWSACKQ", "GUILD")
+  w.addon(mia, "CORELink", "NEWSACKH~0a0b0c0d.1.0.1.0badf00d", "GUILD")
+  w.addon(mia, "CORELink", "NEWSACKS~0a0b0c0d~1.0~Mia Moss", "GUILD")
   w.flush(); w.advance(15)
   check("news: the release draws nothing for an announcement packet and sends nothing back",
     times(abe, from, "Raid night") == 0 and #abe:sends(from, "GUILD", "NEWS") == 0)

@@ -260,7 +260,7 @@ local function Complete(id, rev, payload, sender)
   end
   NS.news.taken = NS.news.taken + 1
   NS.Debug("news %s.%d from %s taken%s", id, rev, sender, item.deleted and " (a deletion)" or "")
-  if item.important and NS.NewsAckAsk then NS.NewsAckAsk() end   -- an officer wants to know who confirmed it
+  if item.important and NS.NewsAckTell then NS.NewsAckTell() end   -- guildmates send who confirmed it
   if NS.NewsArrived then NS.NewsArrived(item) end
 end
 
