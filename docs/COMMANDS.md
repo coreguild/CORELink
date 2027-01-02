@@ -45,6 +45,18 @@ The courier is the addon user who carries messages from guildmates without COREL
 | `/cl who` | Removed in 0.2.1. It only says so. |
 | `/cl hello <First Surname>` | Contacts an addon user in another guild by character name. They appear in `/cl peers` once they answer. |
 
+## Read and write guild announcements (CORE News)
+
+Officers post announcements for their own guild. Everyone in the guild with CORELink gets them. Members who were offline get them from the next guildmate who is online. Read status is shared by all your characters on the account.
+
+| Command | What it does |
+|---|---|
+| `/corenews` | Opens or closes the announcements window. Opening an announcement marks it read. `/cl news` does the same. |
+| `/corenews popup on/off` | Controls whether the window opens by itself at login when something is unread. This is on by default. |
+| `/corenews button on/off` | Shows or hides the minimap button. The button shows how many announcements are unread. |
+
+Officers (the guild master and every rank at or above the officer rank on the CORELink line) also see **New announcement**, **Edit** and **Delete** in the window. An announcement can carry an event date and time. Members see it at login on the day, and get a reminder 15 minutes before it starts. The 20 newest announcements are kept, for 90 days.
+
 ## Control Community mirroring
 
 | Command | What it does |

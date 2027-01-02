@@ -655,6 +655,21 @@ guildInfo("corelink: CompatLink pw1 ALFA guilds=Bravo Guild",
 guildInfo("CORELink: CompatLink pw1 ALFA 1 later=thing echo=on guilds=Bravo Guild",
   "channel=CompatLink password=pw1 tag=ALFA officerRank=1 club=nil echo=true guilds=Bravo Guild")
 
+---------------------------------------------------------------- CORE News: packet kinds the release does not know
+-- Announcements travel as NEWSITEM and NEWSHAVE on the guild addon channel. The release reads the leading
+-- letters as the kind and must ignore both.
+do
+  local from = w.tick()
+  check("news: the working copy tells its guild which announcements it holds (NEWSHAVE)",
+    #mia:sends(0, "GUILD", "NEWSHAVE~") >= 1)
+  w.addon(mia, "CORELink", "NEWSITEM~0a0b0c0d~1~1~1~Mia Moss~Mia Moss~1~1~~~Raid night~Bring flasks", "GUILD")
+  w.addon(mia, "CORELink", "NEWSHAVE~0~0a0b0c0d.1", "GUILD")
+  w.flush(); w.advance(15)
+  check("news: the release draws nothing for an announcement packet and sends nothing back",
+    times(abe, from, "Raid night") == 0 and #abe:sends(from, "GUILD", "NEWS") == 0)
+  noErrors("news", { abe, mia })
+end
+
 ---------------------------------------------------------------- saved variables written by the release
 -- The player updates: the working copy starts with the CORELinkDB that the release left behind (Abe's, above).
 local function update()
