@@ -49,6 +49,7 @@ as `NS.Name()` when called.
 | `News.lua` | CORE News, the guild's announcements: the saved store (`CORENewsDB`), what makes an announcement valid, who may post, read status, event dates. Owns `NS.news`. |
 | `NewsSync.lua` | Announcements on the guild addon channel: `NEWSITEM` pieces, the `NEWSHAVE` list of what a client holds, the one-a-second send queue. |
 | `NewsAck.lua` | Important announcements: what this account confirmed, the `NEWSACK`, `NEWSACKH` and `NEWSACKS` packets, and the names of who confirmed, which every client keeps and hands on. |
+| `NewsLink.lua` | Announcements for linked guilds: the `news=` list, the courier's offer by whisper (`NEWSWH`, `NEWSWQ`, `NEWSWI`), and what a peer takes and hands to its own guild. |
 | `NewsUI.lua` | The announcements window: the list, the reader, the officer's New, Edit and Delete buttons. |
 | `NewsEdit.lua` | The officer's editor (title, text, optional event date and time) and `NS.NewsSubmit`, its one function. |
 | `NewsAlerts.lua` | The window at login when something is unread, the chat line for news that arrives later, event reminders, the minimap button, `/corenews`. |
@@ -141,6 +142,9 @@ Addon messages carry the prefix `CORELink`; fields are separated by `~`.
 | whisper | `HELLO~tag~realm~guild`, `PEER~tag~realm~guild` | greeting and answer between addon users of different guilds |
 | whisper | `DIR~name@realm@tag@guild;...` | gossip: peers worth greeting |
 | whisper | `WB~<CL4 packet>` | a carried line |
+| whisper | `NEWSWH~proof~id.rev.age,...` | the sender's guild has these announcements for linked guilds |
+| whisper | `NEWSWQ~id,id,...` | the answer: the ones the receiver's guild wants (none: it has them) |
+| whisper | `NEWSWI~proof~id~rev~part~parts~<piece>` | one piece of one, packed as in `NEWSITEM` with `@TAG` in the flags |
 
 These formats cannot change while a release that reads them is still supported: see the next section.
 
@@ -192,7 +196,8 @@ dropped) and those clients will never change. What they read and write is frozen
 * the guild packets `PRESENT~version`, `NICK~name`, `NREQ`, `LINE~<packet>`, `ECHO~id`;
 * the echoed guild chat line `[TAG] Name (Rank Nick): text`: 0.2.2 recognises an echo by `[TAG] ...: ` at the
   start, to hide it and to keep its courier from carrying it back out;
-* the Guild Info line `CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]`;
+* the Guild Info line `CORELink: <channel> <password|-> [tag|-] [officerRank] [club=..] [echo=on] [guilds=a, b]`
+  (`news=TAG,TAG` is newer and goes before `guilds=`);
 * the saved variables `CORELinkDB` as 0.2.2 wrote them.
 
 ### Important announcements
@@ -230,7 +235,34 @@ pass `NS.ValidName` on both paths, so every client counts the same names. Names 
 guildmates seen with the addon this session has not. Members without the addon cannot confirm and cannot be
 listed.
 
-`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS` and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
+### Announcements for linked guilds
+
+An officer can mark an announcement for the linked guilds too (`wide`, the `W` flag). Each guild decides whose
+announcements it shows: `news=TAG,TAG` on its CORELink line, read into `db.newsFrom`. 0.2.2 ignores the
+field.
+
+The guild's courier offers its guild's own `wide` announcements to the freshest live peer of every other
+guild: `NEWSWH` with the list, 15 seconds after one is posted or edited and every ten minutes, until that
+guild's peer answered the same list with an empty `NEWSWQ`. The peer answers only if the whisperer is a known
+peer whose tag is on its guild's list and the proof matches; it asks for what its guild lacks or holds an
+older copy of. The courier sends those as `NEWSWI` pieces, packed with `from` set to its own tag. The peer
+takes an announcement whose `from` is the whisperer's tag and sends it to its own guild as `NEWSITEM`, where
+the usual sync spreads it.
+
+In the receiving guild an announcement with `from` is taken, kept and handed on if that tag is on the list,
+whoever its author is (their roster cannot know another guild's officers). It is never offered onward to a
+third guild, and only the guild that wrote it can edit or delete it; edits and deletions travel the same
+way. Taking a tag off the list hides that guild's announcements and stops them being handed on. Who
+confirmed an important announcement stays inside each guild.
+
+`proof` is `NS.Hash` over the link channel's name, its password and the rest of the message, so a stranger
+who whispers a peer cannot make one. It is a deterrent, not cryptography: every member of every linked guild
+knows the channel and password, and a peer's tag is what its HELLO said. So a member of any linked guild can
+pose as a listed guild's courier, and a guildmate can hand on an announcement that claims a listed guild,
+the same way they can claim an officer.
+
+`NEWSITEM`, `NEWSHAVE`, `NEWSACK`, `NEWSACKH`, `NEWSACKS`, the whisper kinds `NEWSWH`, `NEWSWQ`, `NEWSWI`, the
+`news=` field and `CORENewsDB` are newer than 0.2.2, which ignores them. They freeze the same way
 with the first release that carries them.
 
 New data never goes inside an existing format. It travels in:

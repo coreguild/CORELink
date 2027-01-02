@@ -1910,6 +1910,93 @@ else
   local queuedLater, partialLater, notedLater = NS.NewsSyncCounts()
   check("news: half-delivered announcements are capped and forgotten, and so are the ids guildmates name", partialNow <= 30 and partialLater == 0 and notedLater <= 400 and queuedLater == 0, partialNow .. " " .. partialLater .. " " .. notedLater)
 
+  -- announcements for linked guilds: the receiving side
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 3; CORELinkDB.enabled = true; advance(130)
+  local function proof(text) return NS.Hash(CORELinkDB.channel .. "\n" .. CORELinkDB.password .. "\n" .. text) end
+  local function whisperMsg(text, who) H(nil, "CHAT_MSG_ADDON", "CORELink", text, "WHISPER", who) end
+  local function wsent(from, prefix) local t = {} for _, w in ipairs(whisperSends(from, prefix)) do t[#t + 1] = w.target .. ">" .. w.text end return table.concat(t, " | ") end
+  local function carry(it, who)   -- as NEWSWI pieces from a peer
+    local parts = NS.NewsPieces(NS.NewsPack(it))
+    for i, piece in ipairs(parts) do local rest = table.concat({ it.id, it.rev, i, #parts, piece }, "~"); whisperMsg("NEWSWI~" .. proof(rest) .. "~" .. rest, who) end
+  end
+  CORELinkDB.channel, CORELinkDB.password = CORELinkDB.channel or "CORELink7100", CORELinkDB.password or "pw1"
+  CORELinkDB.tag = CORELinkDB.tag or "MAIN"
+  local myTag = NS.GetTag()
+  guildInfoText = "CORELink: " .. CORELinkDB.channel .. " " .. CORELinkDB.password .. " " .. myTag .. " 1 echo=on news=ALT,Trois," .. myTag .. " guilds=Alt Guild, Trois\n"
+  slash("reload"); advance(3)
+  check("linked news: the guilds whose announcements we take are read from news= on the Guild Info line", table.concat(CORELinkDB.newsFrom or {}, "+") == "ALT+Trois+" .. myTag and NS.NewsFromAllowed("ALT") == true and NS.NewsFromAllowed("Quat") == false and NS.NewsFromAllowed(myTag) == false, table.concat(CORELinkDB.newsFrom or {}, "+"))
+  myRank = 0; lastSetText = nil; slash("publish"); myRank = 3
+  check("linked news: /cl publish keeps news= on the line", (lastSetText or ""):find(" echo=on news=ALT,Trois," .. myTag .. " guilds=Alt Guild, Trois", 1, true) ~= nil, lastSetText)
+  CORELinkDB.peers["Zoe Alt"] = { tag = "ALT", realm = "?", seen = GetTime() }
+  CORELinkDB.peers["Quin Quat"] = { tag = "Quat", realm = "?", seen = GetTime() }
+  local wmark = #sentAddon
+  whisperMsg("NEWSWH~" .. proof("ab120001.1.1") .. "~ab120001.1.1", "Zoe Alt"); advance(3)
+  check("linked news: a peer of a listed guild who offers an announcement is asked for it", wsent(wmark, "NEWSW") == "Zoe Alt>NEWSWQ~ab120001", wsent(wmark, "NEWSW"))
+  wmark = #sentAddon
+  whisperMsg("NEWSWH~00000000~ab120002.1.1", "Zoe Alt"); whisperMsg("NEWSWH~" .. proof("ab120003.1.1") .. "~ab120003.1.1", "Quin Quat"); whisperMsg("NEWSWH~" .. proof("ab120004.1.1") .. "~ab120004.1.1", "Nobody Known"); advance(3)
+  check("linked news: an offer with the wrong proof, from a guild not on the list, or from a stranger is not answered", wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
+  amark = #sentAddon
+  local foreign = item("ab120001", 1, "Ann Alt", "From the other guild", "Hello neighbours.", { from = "ALT", important = true })
+  carry(foreign, "Zoe Alt"); advance(8)
+  local got = store().items.ab120001
+  check("linked news: the announcement a listed guild's peer carries is taken, though its author is not on our roster", got ~= nil and got.from == "ALT" and got.by == "Ann Alt" and NS.NewsIsUnread(got) and NS.NewsNeedsAck(got) and titles() == "From the other guild", titles())
+  check("linked news: and handed to our own guild, marked with where it came from", #guildSends(amark, "NEWSITEM~ab120001~1~") == 1 and guildSends(amark, "NEWSITEM~ab120001~1~")[1]:find("~I@ALT~From the other guild~", 1, true) ~= nil, table.concat(guildSends(amark, "NEWSITEM~"), " | "))
+  carry(item("ab120005", 1, "Ann Alt", "Claims another guild", "x", { from = "Trois" }), "Zoe Alt")
+  carry(item("ab120006", 1, "Ann Alt", "From nowhere", "x"), "Zoe Alt")
+  carry(item("ab120007", 1, "Quin Quat", "Not on the list", "x", { from = "Quat" }), "Quin Quat")
+  local tampered = NS.NewsPieces(NS.NewsPack(item("ab120008", 1, "Ann Alt", "Tampered", "x", { from = "ALT" })))[1]
+  whisperMsg("NEWSWI~" .. proof("ab120008~1~1~1~" .. tampered) .. "~ab120008~1~1~1~" .. tampered:gsub("Tampered", "Changed"), "Zoe Alt")
+  check("linked news: nothing is taken that names another guild than the peer's, no guild, a guild off the list, or fails the proof", store().items.ab120005 == nil and store().items.ab120006 == nil and store().items.ab120007 == nil and store().items.ab120008 == nil)
+  deliver(item("ab120009", 1, "Ann Alt", "Handed on by a guildmate", "x", { from = "ALT" }), "Dora-Beta")
+  deliver(item("ab12000a", 1, "Quin Quat", "Off the list, from a guildmate", "x", { from = "Quat" }), "Dora-Beta")
+  deliver(item("ab12000b", 1, "Ann Alt", "Not an officer of ours", "x"), "Dora-Beta")
+  check("linked news: inside the guild it spreads like any announcement, and only for a listed guild", store().items.ab120009 ~= nil and store().items.ab12000a == nil and store().items.ab12000b == nil)
+  myRank = 1
+  check("linked news: our officers cannot edit or delete another guild's announcement", select(2, NS.NewsEdit("ab120001", "Ours now", "x")):find("belongs to another guild", 1, true) ~= nil and select(2, NS.NewsDelete("ab120001")):find("belongs to another guild", 1, true) ~= nil and store().items.ab120001.title == "From the other guild")
+  myRank = 3; advance(5); wmark = #sentAddon
+  whisperMsg("NEWSWH~" .. proof("ab120001.1.1,ab120009.1.1") .. "~ab120001.1.1,ab120009.1.1", "Zoe Alt"); advance(3)
+  check("linked news: offered what we already hold, we want nothing", wsent(wmark, "NEWSW") == "Zoe Alt>NEWSWQ~", wsent(wmark, "NEWSW"))
+  wmark = #sentAddon
+  whisperMsg("NEWSWH~" .. proof("ab120001.2.9") .. "~ab120001.2.9", "Zoe Alt"); advance(3)
+  carry(item("ab120001", 2, "Ann Alt", "", "", { from = "ALT", deleted = true }), "Zoe Alt"); advance(8)
+  check("linked news: an edit or deletion in the guild that wrote it follows the same way", wsent(wmark, "NEWSW") == "Zoe Alt>NEWSWQ~ab120001" and store().items.ab120001.deleted == true and store().items.ab120001.from == "ALT" and titles() == "Handed on by a guildmate", wsent(wmark, "NEWSW") .. " " .. titles())
+  CORELinkDB.newsFrom = { "Trois" }; advance(61); amark = #sentAddon
+  guildMsg("NEWSHAVE~0~0~", "Dora-Beta"); advance(20)
+  check("linked news: a guild taken off the list has its announcements hidden, and they are no longer handed on", titles() == "" and NS.NewsPending() == 0 and #guildSends(amark, "NEWSITEM~") == 0, titles())
+  CORELinkDB.newsFrom = { "ALT" }
+
+  -- announcements for linked guilds: the sending side
+  CORENewsDB.guilds = {}; NS.RefreshRoster(); myRank = 1; advance(400)   -- the guildmates' PRESENT is old: we are the courier
+  CORELinkDB.peers["Zoe Alt"].seen = GetTime(); CORELinkDB.peers["Quin Quat"].seen = GetTime()
+  amark = #sentAddon; wmark = #sentAddon
+  local plain = NS.NewsSubmit(nil, "Only for us", "x", "", "", false, false); advance(30)
+  check("linked news: an ordinary announcement is not offered to other guilds", plain ~= nil and wsent(wmark, "NEWSW") == "", wsent(wmark, "NEWSW"))
+  amark = #sentAddon
+  local wideId = NS.NewsSubmit(nil, "For everyone", "Cross-guild raid on Sunday.", "", "", false, true); advance(30)
+  local offer = wideId .. ".1.0"
+  local offers = wsent(wmark, "NEWSWH~")
+  check("linked news: an announcement marked for linked guilds says so in its packet", store().items[wideId].wide == true and guildSends(amark, "NEWSITEM~" .. wideId)[1]:find("~W~For everyone~", 1, true) ~= nil)
+  check("linked news: the courier offers it to one peer of every other guild, with the proof", offers:find("Zoe Alt>NEWSWH~" .. proof(offer) .. "~" .. offer, 1, true) ~= nil and offers:find("Quin Quat>NEWSWH~" .. proof(offer) .. "~" .. offer, 1, true) ~= nil and #whisperSends(wmark, "NEWSWH~") == 2, offers)
+  wmark = #sentAddon
+  whisperMsg("NEWSWQ~" .. wideId .. "," .. plain, "Zoe Alt"); whisperMsg("NEWSWQ~" .. wideId, "Nobody Known"); advance(5)
+  local carried = whisperSends(wmark, "NEWSWI~")
+  local rest1 = carried[1] and carried[1].text:match("^NEWSWI~%x+~(.*)$") or ""
+  check("linked news: the peer that asks is sent the announcement, with our tag as where it is from; a stranger and an ordinary announcement get nothing", #carried == 1 and carried[1].target == "Zoe Alt" and carried[1].text == "NEWSWI~" .. proof(rest1) .. "~" .. rest1 and rest1:find("~@" .. myTag .. "~For everyone~", 1, true) ~= nil, wsent(wmark, "NEWSWI~"))
+  wmark = #sentAddon
+  for _ = 1, 600 do if #whisperSends(wmark, "NEWSWH~") < 2 then advance(1) end end
+  local offeredAgain = #whisperSends(wmark, "NEWSWH~")
+  whisperMsg("NEWSWQ~", "Zoe Alt"); whisperMsg("NEWSWQ~", "Quin Quat")
+  CORELinkDB.peers["Zoe Alt"].seen = GetTime(); CORELinkDB.peers["Quin Quat"].seen = GetTime()
+  wmark = #sentAddon; advance(700)
+  CORELinkDB.peers["Zoe Alt"].seen = GetTime(); CORELinkDB.peers["Quin Quat"].seen = GetTime()
+  check("linked news: it is offered again until every guild answered that it wants nothing, then no more", offeredAgain == 2 and #whisperSends(wmark, "NEWSWH~") == 0, offeredAgain .. " " .. #whisperSends(wmark, "NEWSWH~"))
+  NS.NewsSubmit(wideId, "For everyone", "Moved to Monday.", "", "", false, false); advance(30)
+  check("linked news: an edit is offered as the new copy, and stays for the linked guilds", store().items[wideId].wide == true and wsent(wmark, "NEWSWH~"):find(wideId .. ".2.", 1, true) ~= nil, wsent(wmark, "NEWSWH~"))
+  guildMsg("PRESENT~0.2.0-test", "Bob-Beta"); wmark = #sentAddon
+  NS.NewsDelete(wideId); advance(30)
+  check("linked news: only the courier offers", store().items[wideId].deleted == true and store().items[wideId].wide == true and #whisperSends(wmark, "NEWSWH~") == 0)
+  myRank = 3; CORELinkDB.newsFrom = nil; advance(130)
+
   -- not in a guild
   IsInGuild = function() return false end
   out = lines(function() NS.ShowNews() end)

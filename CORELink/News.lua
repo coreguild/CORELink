@@ -6,7 +6,9 @@
 --   CORENewsDB.guilds[guild] = { items = { id -> item }, read = { id -> rev read }, reminded = { id -> event },
 --                                officers = { name -> { rank =, at = when the roster last showed them } },
 --                                acked =, acks =, told = (NewsAck.lua) }
---   item = { id, rev, at, mod, author, by, title, body, event, important, deleted }
+--   item = { id, rev, at, mod, author, by, title, body, event, important, wide, from, deleted }
+-- wide: for the linked guilds too. from: the tag of the guild it came from, in a guild that received it
+-- (NewsLink.lua); such an item is taken if that guild is on our list, whoever made it.
 -- rev counts edits; the higher rev wins everywhere. by is who made this rev and must be an officer on the
 -- reader's own roster, or one the roster showed in the last 30 days and does not show now (offline, on a client
 -- that lists only who is online), or the item is not taken. A deleted item stays as an empty marker so the
@@ -148,6 +150,8 @@ function NS.NewsValid(item)
   if type(rev) ~= "number" or rev < 1 or rev > 9999 or rev ~= math.floor(rev) then return false end
   if not ValidStamps(item, Now()) then return false end
   if not NS.ValidName(item.author) or not NS.ValidName(item.by) then return false end
+  local from = item.from
+  if from ~= nil and (type(from) ~= "string" or #from > 8 or from == "" or NS.Clean(from) ~= from) then return false end
   if item.deleted then return true end
   local title, body = item.title, item.body
   return type(title) == "string" and title ~= "" and #title <= NS.NEWS_TITLE_MAX
@@ -196,7 +200,7 @@ end
 -- past the copy we hold is taken only from its author: a number nobody could top would freeze the item.
 function NS.NewsAccept(item, sender)
   local store = NS.NewsStore()
-  if not store or not NS.NewsValid(item) or not NS.NewsIsOfficer(item.by) then return false end
+  if not store or not NS.NewsValid(item) or not NS.NewsTrusted(item) then return false end
   local old = store.items[item.id]
   if old and not Newer(item, old) then return false end
   if old and sender and sender ~= item.by and item.rev > old.rev + REV_JUMP then return false end
@@ -213,11 +217,12 @@ function NS.NewsAccept(item, sender)
 end
 
 ---------------------------------------------------------------- reading
--- The announcements to show: not deleted, newest first.
+-- The announcements to show: not deleted, newest first. Another guild's is shown while that guild is on
+-- our list (NewsLink.lua); taken off the list, its announcements are hidden and no longer handed on.
 function NS.NewsList()
   local list = {}
   for _, item in ipairs(NS.NewsAll()) do
-    if not item.deleted then list[#list + 1] = item end
+    if not item.deleted and (not item.from or NS.NewsFromAllowed(item.from)) then list[#list + 1] = item end
   end
   return list
 end
@@ -264,38 +269,44 @@ local function Publish(item)
   NS.NewsStore().read[item.id] = item.rev
   NS.NewsBroadcast(item)
   if item.important then NS.NewsAcknowledge(item.id) end
+  if item.wide then NS.NewsLinkSoon() end
   Changed()
   return item.id
 end
 
 -- event: a time (seconds since 1970) for an announcement with a date, or nil. important: members must
--- confirm they read it.
-function NS.NewsPost(title, body, event, important)
+-- confirm they read it. wide: for the linked guilds too.
+function NS.NewsPost(title, body, event, important, wide)
   if not NS.NewsCanPost() then return nil, REFUSED end
   title, body = NS.NewsCleanTitle(title), NS.NewsCleanBody(body)
   if title == "" then return nil, "an announcement needs a title." end
   local now, me = Now(), MyName()
   return Publish({ id = NS.Hash(me .. now .. title), rev = 1, at = now, mod = now, author = me, by = me,
-    title = title, body = body, event = event, important = important and true or nil })
+    title = title, body = body, event = event, important = important and true or nil,
+    wide = wide and true or nil })
 end
 
-function NS.NewsEdit(id, title, body, event, important)
+local FOREIGN = "that announcement belongs to another guild; only its officers can change it."
+
+function NS.NewsEdit(id, title, body, event, important, wide)
   if not NS.NewsCanPost() then return nil, REFUSED end
   local old = NS.NewsStore().items[id]
   if not old or old.deleted then return nil, "that announcement no longer exists." end
+  if old.from then return nil, FOREIGN end
   title, body = NS.NewsCleanTitle(title), NS.NewsCleanBody(body)
   if title == "" then return nil, "an announcement needs a title." end
   return Publish({ id = id, rev = old.rev + 1, at = old.at, mod = math.max(Now(), old.mod + 1),
     author = old.author, by = MyName(), title = title, body = body, event = event,
-    important = important and true or nil })
+    important = important and true or nil, wide = (wide or old.wide) and true or nil })
 end
 
 function NS.NewsDelete(id)
   if not NS.NewsCanPost() then return nil, REFUSED end
   local old = NS.NewsStore().items[id]
   if not old or old.deleted then return nil, "that announcement no longer exists." end
+  if old.from then return nil, FOREIGN end
   return Publish({ id = id, rev = old.rev + 1, at = old.at, mod = math.max(Now(), old.mod + 1),
-    author = old.author, by = MyName(), title = "", body = "", deleted = true })
+    author = old.author, by = MyName(), title = "", body = "", deleted = true, wide = old.wide })
 end
 
 ---------------------------------------------------------------- dates

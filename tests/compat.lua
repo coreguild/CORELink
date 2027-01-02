@@ -645,6 +645,8 @@ end
 
 guildInfo("CORELink: CompatLink pw1 ALFA 2 club=CoreTest echo=on guilds=Alpha Guild, Bravo Guild",
   "channel=CompatLink password=pw1 tag=ALFA officerRank=2 club=CoreTest echo=true guilds=Alpha Guild|Bravo Guild")
+guildInfo("CORELink: CompatLink pw1 ALFA 2 club=CoreTest echo=on news=BRAV,CHAR guilds=Alpha Guild, Bravo Guild",
+  "channel=CompatLink password=pw1 tag=ALFA officerRank=2 club=CoreTest echo=true guilds=Alpha Guild|Bravo Guild")
 guildInfo("CORELink: CompatLink -",
   "channel=CompatLink password= tag=nil officerRank=1 club=nil echo=false guilds=")
 guildInfo("Raids on Tuesday\nCORELink: CompatLink pw1 - 0 echo=on\nBe kind",
@@ -667,6 +669,10 @@ do
   w.addon(mia, "CORELink", "NEWSACK~0a0b0c0d.1", "GUILD")
   w.addon(mia, "CORELink", "NEWSACKH~0a0b0c0d.1.0.1.0badf00d", "GUILD")
   w.addon(mia, "CORELink", "NEWSACKS~0a0b0c0d~1.0~Mia Moss", "GUILD")
+  for _, text in ipairs({ "NEWSWH~0badf00d~0a0b0c0d.1.0", "NEWSWQ~0a0b0c0d",
+    "NEWSWI~0badf00d~0a0b0c0d~1~1~1~Mia Moss~Mia Moss~1~1~~@BRAV~Raid night~Bring flasks" }) do
+    w.addon(mia, "CORELink", text, "WHISPER", "Abe Alder")
+  end
   w.flush(); w.advance(15)
   check("news: the release draws nothing for an announcement packet and sends nothing back",
     times(abe, from, "Raid night") == 0 and #abe:sends(from, "GUILD", "NEWS") == 0)

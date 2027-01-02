@@ -182,7 +182,8 @@ local function DrawReader(item, total)
     and ("Event: " .. NS.NewsWhen(item.event) .. "  |cffb0b0b0(" .. Until(item.event) .. ")|r") or "")
   local meta = ""
   if item then
-    meta = (item.important and "|cffff4040Important.|r " or "") .. "Posted by " .. item.author .. ", "
+    meta = (item.important and "|cffff4040Important.|r " or "")
+      .. (item.from and ("From <" .. item.from .. ">. ") or "") .. "Posted by " .. item.author .. ", "
       .. NS.NewsWhen(item.at)
     if item.rev > 1 then meta = meta .. ". Edited by " .. item.by .. ", " .. NS.NewsWhen(item.mod) end
   end
@@ -194,8 +195,9 @@ end
 local function DrawButtons(item, total)
   local b, officer = ui.buttons, NS.NewsCanPost()
   b.new:SetShown(officer)
-  b.edit:SetShown(officer and item ~= nil)
-  b.delete:SetShown(officer and item ~= nil)
+  local ours = item ~= nil and not item.from          -- another guild's announcement is not ours to change
+  b.edit:SetShown(officer and ours)
+  b.delete:SetShown(officer and ours)
   b.delete:SetText(item and confirm == item.id and "Really delete?" or "Delete")
   local wanted = item ~= nil and NS.NewsNeedsAck(item)
   b.ack:SetShown(wanted)
