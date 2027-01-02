@@ -80,7 +80,7 @@ local roster = {
   { "Dora-Beta", "Member", 3, "PRIEST", "guid-dora" },   -- never sends addon messages: no addon
 }
 GetNumGuildMembers = function() return #roster end
-GetGuildRosterInfo = function(i) local r = roster[i]; if r then return r[1], r[2], r[3], 60, r[4], "Zone", "", "", true, 0, r[4], nil, nil, nil, nil, nil, r[5] end end
+GetGuildRosterInfo = function(i) local r = roster[i]; if r then return r[1], r[2], r[3], 60, r[4], "Zone", "", "", not r.offline, 0, r[4], nil, nil, nil, nil, nil, r[5] end end
 GetPlayerInfoByGUID = function(guid) local map = { ["guid-bob"] = "WARRIOR", ["guid-me"] = "MAGE" }; if map[guid] then return "", map[guid] end end
 math.randomseed(7)
 wipe = function(t) for k in pairs(t) do t[k] = nil end end
@@ -1616,6 +1616,30 @@ else
   guildMsg("NEWSHAVE~0~0~", "Dora-Beta"); advance(20)
   check("news: an announcement whose author is no longer an officer is not handed on (the reader would refuse it)", #guildSends(amark, "NEWSITEM~eeee0001~") == 1 and #guildSends(amark, "NEWSITEM~eeee0002~") == 0)
   roster[2][3] = wasOfficer; NS.RefreshRoster(); store().items.eeee0002 = nil
+
+  -- an officer the roster does not show: offline, on a client whose roster lists only who is online
+  local bobRow = table.remove(roster, 2); NS.RefreshRoster()
+  check("news: an officer missing from the roster read is remembered as one", NS.IsOfficer("Bob") == false and NS.NewsIsOfficer("Bob") == true)
+  deliver(item("0ff10001", 1, "Bob", "Posted before logging off", "x"), "Dora-Beta")
+  check("news: an announcement by an officer who is offline is taken from a guildmate", store().items["0ff10001"] ~= nil)
+  advance(61); amark = #sentAddon
+  guildMsg(theirList("0ff10001"), "Dora-Beta"); advance(20)
+  check("news: and handed on to a guildmate who lacks it", #guildSends(amark, "NEWSITEM~0ff10001~") == 1, #guildSends(amark, "NEWSITEM~"))
+  check("news: someone the roster never showed as an officer is not one", NS.NewsIsOfficer("Mallory") == false and NS.NewsAccept(item("0ff10002", 1, "Mallory", "Forged", "x"), "Dora") == false)
+  table.insert(roster, 2, { "Bob-Beta", "Member", 3, "WARRIOR", "guid-bob" }); NS.RefreshRoster()
+  check("news: an officer the roster now shows as a member is forgotten", NS.NewsIsOfficer("Bob") == false and store().officers.Bob == nil)
+  roster[2] = bobRow; NS.RefreshRoster(); table.remove(roster, 2); NS.RefreshRoster()
+  store().officers.Bob.at = GetServerTime() - 31 * 86400
+  check("news: an officer not seen for thirty days is no longer taken for one", NS.NewsIsOfficer("Bob") == false)
+  NS.RefreshRoster()
+  check("news: and the next roster read forgets them", store().officers.Bob == nil)
+  table.insert(roster, 2, bobRow); NS.RefreshRoster(); table.remove(roster, 2)
+  roster[3].offline = true; NS.RefreshRoster()
+  check("news: a roster that lists offline members and lacks the officer means they left: forgotten at once", NS.NewsIsOfficer("Bob") == false and store().officers.Bob == nil and NS.NewsIsOfficer("Tanner") == true)
+  roster[3].offline = nil; table.insert(roster, 2, bobRow); NS.RefreshRoster()
+  check("news: the officers remembered are the ones the roster shows", store().officers.Bob ~= nil and store().officers.Tanner ~= nil and store().officers.Dora == nil)
+  store().items["0ff10001"], store().read["0ff10001"] = nil, nil
+  NS.NewsMarkAllRead(); advance(10)
 
   -- the editor's one function, with a date
   local when = os.time({ year = tonumber(os.date("%Y", GetServerTime())) + 1, month = 1, day = 15, hour = 20, min = 30, sec = 0 })

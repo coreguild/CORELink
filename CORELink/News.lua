@@ -3,13 +3,17 @@
 -- unread, and hands it on to guildmates who were offline (NewsSync.lua). The window is NewsUI.lua, the officer's
 -- editor NewsEdit.lua, the login popup, reminders, minimap button and /corenews are NewsAlerts.lua.
 -- Stored in CORENewsDB, shared by every character on the account and kept per guild:
---   CORENewsDB.guilds[guild] = { items = { id -> item }, read = { id -> rev read }, reminded = { id -> event } }
+--   CORENewsDB.guilds[guild] = { items = { id -> item }, read = { id -> rev read }, reminded = { id -> event },
+--                                officers = { name -> { rank =, at = when the roster last showed them } } }
 --   item = { id, rev, at, mod, author, by, title, body, event, deleted }
 -- rev counts edits; the higher rev wins everywhere. by is who made this rev and must be an officer on the
--- reader's own roster, or the item is not taken. A deleted item stays as an empty marker so the deletion spreads.
+-- reader's own roster, or one the roster showed in the last 30 days and does not show now (offline, on a client
+-- that lists only who is online), or the item is not taken. A deleted item stays as an empty marker so the
+-- deletion spreads.
 -- Provides NS.news, NS.LoadNews, NS.NewsStore, NS.NewsNow, NS.NewsAll, NS.NewsList, NS.NewsAccept, NS.NewsValid,
 -- NS.NewsCanPost, NS.NewsPost, NS.NewsEdit, NS.NewsDelete, NS.NewsIsUnread, NS.NewsUnread, NS.NewsMarkRead,
--- NS.NewsMarkAllRead, NS.NewsPrune, NS.NewsCleanTitle, NS.NewsCleanBody, NS.NewsParseWhen, NS.NewsWhen.
+-- NS.NewsMarkAllRead, NS.NewsPrune, NS.NewsRosterRead, NS.NewsIsOfficer, NS.NewsCleanTitle, NS.NewsCleanBody,
+-- NS.NewsParseWhen, NS.NewsWhen.
 local _, NS = ...
 local MyName = NS.MyName
 
@@ -17,6 +21,8 @@ NS.NEWS_MAX_ITEMS = 20                  -- announcements kept per guild, deleted
 NS.NEWS_MAX_AGE = 90 * 86400            -- and none older than this
 NS.NEWS_TITLE_MAX, NS.NEWS_BODY_MAX = 60, 800
 local FUTURE = 300                      -- every client reads the server's clock: a later date is not a real one
+local OFFICER_SECS = 30 * 86400         -- how long an officer the roster no longer shows is still taken for one
+local MAX_OFFICERS = 60                 -- officers remembered per guild
 local REV_JUMP = 100                    -- revisions past the copy we hold that we take from someone not its author
 -- State for the window and for /cl report.
 NS.news = { open = false, selected = nil, popups = 0, sent = 0, received = 0, taken = 0 }
@@ -41,6 +47,7 @@ function NS.NewsStore()
     store = { items = {}, read = {}, reminded = {} }
     CORENewsDB.guilds[guild] = store
   end
+  store.officers = store.officers or {}
   return store
 end
 
@@ -70,6 +77,40 @@ function NS.NewsCleanBody(s)
   if type(s) ~= "string" then return "" end
   s = s:gsub("\r\n?", "\n"):gsub("[|%z\1-\9\11-\31\127]", "")
   return Cut(Trim(s), NS.NEWS_BODY_MAX)
+end
+
+---------------------------------------------------------------- officers the roster does not show
+local function Cutoff() return (NS.db and NS.db.officerRank) or 1 end
+
+-- Roster.lua read the roster: rankOf is name -> rank for everyone it showed. Officers are remembered, so an
+-- announcement by one who is offline is still taken where the roster lists only who is online. Forgotten:
+-- whoever the roster shows below the cutoff, whoever has been missing for 30 days, and, when the read
+-- covered offline members too (listsEveryone), whoever is missing from it: they left the guild.
+function NS.NewsRosterRead(rankOf, listsEveryone)
+  local store = NS.NewsStore()
+  if not store then return end
+  local known, now, cutoff, count = store.officers, Now(), Cutoff(), 0
+  for name, seen in pairs(known) do
+    local rank = rankOf[name]
+    local gone = rank == nil and (listsEveryone or now - seen.at > OFFICER_SECS)
+    if gone or (rank ~= nil and rank > cutoff) then known[name] = nil else count = count + 1 end
+  end
+  for name, rank in pairs(rankOf) do
+    if rank <= cutoff and (known[name] or count < MAX_OFFICERS) then
+      if not known[name] then count = count + 1 end
+      known[name] = { rank = rank, at = now }
+    end
+  end
+end
+
+-- May this name's announcements be taken? An officer on the roster, or a remembered one the roster does not
+-- show. Someone the roster shows below the cutoff is not, whatever was remembered.
+function NS.NewsIsOfficer(name)
+  if NS.IsOfficer(name) then return true end
+  local store = NS.NewsStore()
+  local seen = store and store.officers[name]
+  if not seen or NS.IsGuildmate(name) then return false end
+  return seen.rank <= Cutoff() and Now() - seen.at <= OFFICER_SECS
 end
 
 ---------------------------------------------------------------- rules
@@ -140,7 +181,7 @@ end
 -- past the copy we hold is taken only from its author: a number nobody could top would freeze the item.
 function NS.NewsAccept(item, sender)
   local store = NS.NewsStore()
-  if not store or not NS.NewsValid(item) or not NS.IsOfficer(item.by) then return false end
+  if not store or not NS.NewsValid(item) or not NS.NewsIsOfficer(item.by) then return false end
   local old = store.items[item.id]
   if old and not Newer(item, old) then return false end
   if old and sender and sender ~= item.by and item.rev > old.rev + REV_JUMP then return false end

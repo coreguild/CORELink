@@ -50,16 +50,19 @@ local function PruneNicks()
 end
 
 -- Read the roster: ranks, guids, and our own full name when our GUID is in it. False when it was empty.
+-- News.lua is told what was read, and whether the read plainly covers offline members too (it was complete
+-- and named one): it remembers the officers, in case this client lists only who is online.
 function NS.RefreshRoster()
   if not IsInGuild() then return false end
   local n = GetNumGuildMembers() or 0
   if n == 0 then return false end
   wipe(rankOf); wipe(rankNameOf)
-  local read = 0
+  local read, sawOffline = 0, false
   for i = 1, n do
-    local name, rankName, rankIndex, _, _, _, _, _, _, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+    local name, rankName, rankIndex, _, _, _, _, _, online, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
     if not name then break end
     read = read + 1
+    if online == false then sawOffline = true end
     name = Ambiguate(name, "none")
     rankOf[name] = rankIndex
     rankNameOf[name] = rankName
@@ -67,6 +70,7 @@ function NS.RefreshRoster()
     if NS.me.guid and guid and not issecret(guid) and guid == NS.me.guid then NS.LearnMyName(name) end
   end
   if read == n then PruneNicks() end   -- a roster that stopped short says nothing about who left
+  if NS.NewsRosterRead then NS.NewsRosterRead(rankOf, read == n and sawOffline) end
   return true
 end
 

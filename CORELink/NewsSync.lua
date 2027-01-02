@@ -190,7 +190,7 @@ local function PushUnheard(items, since)
   for _, item in ipairs(items) do
     local key = item.id .. "." .. item.rev
     local fresh = store.items[item.id] == item and not HeardSince(item.id, item.rev, since)
-    if fresh and now - (pushedAt[key] or -1000) > 60 and NS.NewsValid(item) and NS.IsOfficer(item.by) then
+    if fresh and now - (pushedAt[key] or -1000) > 60 and NS.NewsValid(item) and NS.NewsIsOfficer(item.by) then
       pushedAt[key] = now
       Enqueue(item, true, since)
     end

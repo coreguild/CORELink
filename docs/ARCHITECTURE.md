@@ -150,7 +150,11 @@ every realm, so nothing here touches the link channel or other guilds.
 Every guildmate's client puts the pieces together and takes the announcement if it is well-formed, not from
 more than five minutes in the future, not older than 90 days, newer than the copy it holds (a higher `rev`; for the same `rev`, the later
 `mod`), and made by someone who is an officer on its own roster (`NS.IsOfficer`, a rank at or below the
-officer rank of the Guild Info line). An edit is the next `rev`; a deletion is a `rev` with the `D` flag and no
+officer rank of the Guild Info line). A client remembers the officers its roster showed (`officers` in
+`CORENewsDB`, at most 60 per guild), because a roster may list only who is online: an officer the roster no
+longer shows is still taken for one for 30 days (`NS.NewsIsOfficer`). One the roster shows below the officer
+rank is forgotten at once, and so is one missing from a complete read that names offline members, since that
+read covers everyone and they have left the guild. An edit is the next `rev`; a deletion is a `rev` with the `D` flag and no
 text, kept as a marker so the deletion spreads. Each client keeps the 20 newest (markers included) and drops
 what is past 90 days at login and every ten minutes. A revision more than 100 past the copy a client holds is
 taken only from its author, so nobody else can post a number that later edits cannot top.
