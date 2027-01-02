@@ -1874,6 +1874,11 @@ else
   advance(130); amark = #sentAddon
   guildMsg("NEWSACKH~1a1a0001.3.3.9.0badf00d", "Tanner-Beta"); guildMsg("NEWSACK~1a1a0001.3.3", "Bob-Beta"); advance(60)
   check("news: a guildmate who holds more is still answered when someone confirms meanwhile", #guildSends(amark, "NEWSACKH~1a1a0001.3.3.5.") == 1, table.concat(guildSends(amark, "NEWSACK"), " | "))
+  local savedAcked, savedAcks = store().acked["1a1a0001"], store().acks["1a1a0001"]
+  store().acked["1a1a0001"], store().acks["1a1a0001"] = 3, { Dora = 3, Bob = 2 }
+  NS.LoadNews()
+  check("news: confirmations saved as a bare revision number by a test build are kept, as the copy they were for", store().acked["1a1a0001"] == "3.3" and store().acks["1a1a0001"].Dora == "3.3" and store().acks["1a1a0001"].Bob == nil and NS.NewsNeedsAck(rules3) == false)
+  store().acked["1a1a0001"], store().acks["1a1a0001"] = savedAcked, savedAcks
   store().acked["1a1a0002"] = 1; store().acked.dddd0009 = 7
   local okLogin = pcall(function() NS.NewsLogin(); advance(70) end)
   check("news: a confirmation saved as a number by an earlier build is not an error", okLogin)

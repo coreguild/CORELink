@@ -33,10 +33,22 @@ function NS.NewsNow()
 end
 local Now = NS.NewsNow
 
+-- A test build saved a confirmation as the revision number alone; it is "rev.age" now (NewsAck.lua).
+local function CopyOf(item, value)
+  if type(value) == "string" then return value end
+  return (item and value == item.rev) and (item.rev .. "." .. (item.mod - item.at)) or nil
+end
+
 function NS.LoadNews()
   CORENewsDB = CORENewsDB or {}
   CORENewsDB.guilds = CORENewsDB.guilds or {}
   if CORENewsDB.popup == nil then CORENewsDB.popup = true end
+  for _, store in pairs(CORENewsDB.guilds) do
+    for id, value in pairs(store.acked or {}) do store.acked[id] = CopyOf(store.items[id], value) end
+    for id, names in pairs(store.acks or {}) do
+      for name, value in pairs(names) do names[name] = CopyOf(store.items[id], value) end
+    end
+  end
 end
 
 -- This guild's announcements, or nil when not in a guild (or before the game says which).
